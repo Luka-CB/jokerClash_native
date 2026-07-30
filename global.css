@@ -1,0 +1,25 @@
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/preflight.css" layer(base);
+@import "tailwindcss/utilities.css";
+
+@import "nativewind/theme";
+
+@theme {
+  /* Primary — mint green, matching joker_client --clr-primary-* */
+  --color-primary-200: #bfffed;
+  --color-primary-400: #98fbcb;
+  --color-primary-500: #7fcfa8;
+  --color-primary-600: #558b71;
+
+  /* Success */
+  --color-success-400: #03d163;
+  --color-success-600: #018e42;
+
+  /* Warning */
+  --color-warning-400: #ff9a16;
+  --color-warning-600: #d37801;
+
+  /* Danger */
+  --color-danger-400: #e41639;
+  --color-danger-600: #ba0120;
+}
