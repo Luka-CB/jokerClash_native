@@ -5,7 +5,8 @@ import {
   TouchableOpacity,
   useWindowDimensions,
 } from "react-native";
-import { useRoomStore } from "@/store/roomStore";
+import { useEffect, useRef } from "react";
+import { useRoomStore, Room } from "@/store/roomStore";
 import { useAuthStore } from "@/store/authStore";
 import RoomCard from "./RoomCard";
 
@@ -15,9 +16,22 @@ interface RoomListProps {
 
 export default function RoomList({ onCreateRoom }: RoomListProps) {
   const rooms = useRoomStore((s) => s.rooms);
-  const { user, usersOnline } = useAuthStore();
+  const pendingScrollRoomId = useRoomStore((s) => s.pendingScrollRoomId);
+  const clearRoomScroll = useRoomStore((s) => s.clearRoomScroll);
+  const { user } = useAuthStore();
   const { width, height } = useWindowDimensions();
   const isPortrait = height > width;
+  const listRef = useRef<FlatList<Room>>(null);
+
+  // After joining a room the server sorts it to the top of the list; scroll
+  // back up once it reaches index 0 so the user can see the room they joined.
+  useEffect(() => {
+    if (!pendingScrollRoomId) return;
+    if (rooms[0]?.id === pendingScrollRoomId) {
+      listRef.current?.scrollToOffset({ offset: 0, animated: true });
+      clearRoomScroll();
+    }
+  }, [pendingScrollRoomId, rooms, clearRoomScroll]);
 
   if (rooms.length === 0) {
     return (
@@ -41,6 +55,7 @@ export default function RoomList({ onCreateRoom }: RoomListProps) {
 
   return (
     <FlatList
+      ref={listRef}
       data={rooms}
       keyExtractor={(item) => item.id}
       key={isPortrait ? "portrait" : "landscape"}
@@ -55,11 +70,7 @@ export default function RoomList({ onCreateRoom }: RoomListProps) {
       columnWrapperStyle={isPortrait ? { gap: 12 } : undefined}
       renderItem={({ item }) => (
         <View style={isPortrait ? { flex: 1 } : undefined}>
-          <RoomCard
-            room={item}
-            usersOnlineCount={usersOnline.length}
-            isPortrait={isPortrait}
-          />
+          <RoomCard room={item} isPortrait={isPortrait} />
         </View>
       )}
       ListFooterComponent={

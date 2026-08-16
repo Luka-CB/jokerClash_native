@@ -21,6 +21,8 @@ import {
   PlayingCard,
   TimerData,
   EmojiPopupData,
+  ChatMessage,
+  ChatRoom,
 } from "@/utils/gameTypes";
 import { soundManager } from "@/utils/sounds";
 import GameTable from "@/components/game-room/GameTable";
@@ -28,11 +30,13 @@ import PlayerBox from "@/components/game-room/PlayerBox";
 import Hand from "@/components/game-room/Hand";
 import BidModal from "@/components/game-room/BidModal";
 import TrumpModal from "@/components/game-room/TrumpModal";
-import LeaveModal from "@/components/game-room/LeaveModal";
 import ScoreBoardModal from "@/components/game-room/ScoreBoardModal";
 import FinishedMode from "@/components/game-room/FinishedMode";
+import GameChat from "@/components/game-room/GameChat";
 import { TurnPopup, JokerPopup } from "@/components/game-room/GamePopups";
 import api from "@/utils/axios";
+import { useLanguage } from "@/context/LanguageContext";
+import { clearActiveDeckImages, setActiveDeckImages } from "@/utils/cardImages";
 
 const SEAT_POSITIONS = ["bottom", "left", "top", "right"] as const;
 const EMOJIS = [
@@ -55,6 +59,7 @@ const normalizeScore = (value: number, precision = 2) => {
 export default function GameRoomPage() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { user } = useAuthStore();
+  const { t } = useLanguage();
   const router = useRouter();
 
   const [room, setRoom] = useState<Room | null>(null);
@@ -73,8 +78,14 @@ export default function GameRoomPage() {
   const [showPreLeave, setShowPreLeave] = useState(false);
   const [showScoreboard, setShowScoreboard] = useState(false);
   const [showEmoji, setShowEmoji] = useState(false);
+  const [showChat, setShowChat] = useState(false);
   const [muted, setMuted] = useState(false);
   const [emojiPopup, setEmojiPopup] = useState<EmojiPopupData | null>(null);
+  const [chat, setChat] = useState<ChatRoom | null>(null);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [messagePopups, setMessagePopups] = useState<
+    Record<string, { message: string; timestamp: Date } | null>
+  >({});
   // Cards frozen on the table for the "slide to winner" animation after all 4
   // have been played. null means show live gameInfo.playedCards instead.
   const [frozenPlayedCards, setFrozenPlayedCards] = useState<
@@ -106,6 +117,7 @@ export default function GameRoomPage() {
   // finished handling — used to stop GameTable's "hold cleared trick" fallback
   // from redisplaying the same already-animated trick afterward.
   const handledTrickSignatureRef = useRef<string | null>(null);
+  const showChatRef = useRef(false);
 
   const getTrickSignature = (cards?: PlayedCard[] | null) =>
     cards && cards.length > 0
@@ -116,12 +128,33 @@ export default function GameRoomPage() {
 
   // Rotate players so the current user is always at the bottom seat.
   const rotatedPlayers = useMemo(() => {
-    if (!user || !room) return [];
-    const sorted = [...room.users].sort((a, b) => a.id.localeCompare(b.id));
-    const idx = sorted.findIndex((p) => p.id === user._id);
-    if (idx === -1) return sorted;
-    return [...sorted.slice(idx), ...sorted.slice(0, idx)];
-  }, [user, room]);
+    if (!room) return [];
+
+    const activeUsers = room.users.filter((p) => p.status !== "left");
+    if (activeUsers.length === 0) return [];
+
+    // Prefer server game order so seat identity stays stable when a bot
+    // replaces a left player mid-game.
+    let ordered = activeUsers;
+    if (Array.isArray(gameInfo?.players) && gameInfo.players.length > 0) {
+      const byId = new Map(activeUsers.map((p) => [p.id, p]));
+      const fromGameOrder = gameInfo.players
+        .map((id) => byId.get(id))
+        .filter((p): p is RoomUser => Boolean(p));
+      const rest = activeUsers.filter(
+        (p) =>
+          !fromGameOrder.some((orderedPlayer) => orderedPlayer.id === p.id),
+      );
+      ordered = [...fromGameOrder, ...rest];
+    }
+
+    if (!user?._id) return ordered;
+
+    const idx = ordered.findIndex((p) => p.id === user._id);
+    if (idx === -1) return ordered;
+
+    return [...ordered.slice(idx), ...ordered.slice(0, idx)];
+  }, [room, gameInfo?.players, user?._id]);
 
   useEffect(() => {
     gameInfoRef.current = gameInfo;
@@ -130,8 +163,43 @@ export default function GameRoomPage() {
     roomRef.current = room;
   }, [room]);
   useEffect(() => {
+    showChatRef.current = showChat;
+  }, [showChat]);
+  useEffect(() => {
     rotatedPlayersRef.current = rotatedPlayers;
   }, [rotatedPlayers]);
+
+  // --- Apply selected card deck for native in-game rendering ---
+  useEffect(() => {
+    let cancelled = false;
+
+    const selectedDeckId = room?.selectedDeckId;
+    if (!selectedDeckId || selectedDeckId === "default") {
+      clearActiveDeckImages();
+      return;
+    }
+
+    api
+      .get(`/card-decks/${selectedDeckId}`)
+      .then((response) => {
+        if (cancelled) return;
+        setActiveDeckImages(selectedDeckId, response.data);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        clearActiveDeckImages();
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [room?.selectedDeckId]);
+
+  useEffect(() => {
+    return () => {
+      clearActiveDeckImages();
+    };
+  }, []);
 
   // --- Room data + reconnect ---
   useEffect(() => {
@@ -160,6 +228,9 @@ export default function GameRoomPage() {
         const s = getSocket();
         s?.emit("getRoom", id);
         s?.emit("getGameInfo", id);
+        if (roomRef.current?.hasChat) {
+          s?.emit("getChat", id);
+        }
       };
       socket.io.on("reconnect", handleReconnect);
     };
@@ -204,6 +275,70 @@ export default function GameRoomPage() {
     if (!socket || !room || !room.hasChat) return;
     socket.emit("createChat", id);
   }, [room, id]);
+
+  // --- Chat data ---
+  useEffect(() => {
+    const socket = getSocket();
+    if (!socket || !room?.hasChat) return;
+
+    socket.emit("getChat", id);
+
+    const handleChatUpdate = (data: ChatRoom) => {
+      if (!data || data.roomId !== id) return;
+      setMessages(data.messages ?? []);
+      setChat(data);
+    };
+
+    socket.on("getChat", handleChatUpdate);
+
+    return () => {
+      socket.off("getChat", handleChatUpdate);
+    };
+  }, [id, room?.hasChat]);
+
+  // --- Chat message popups near player avatars ---
+  useEffect(() => {
+    const socket = getSocket();
+    if (!socket || !room?.hasChat || !userId) return;
+
+    const handleMessagePopup = (data: {
+      playerId: string;
+      message: string;
+      timestamp: Date;
+    }) => {
+      if (data.playerId === userId || showChatRef.current) return;
+
+      setMessagePopups((prev) => ({
+        ...prev,
+        [data.playerId]: {
+          message: data.message,
+          timestamp: new Date(data.timestamp),
+        },
+      }));
+
+      setTimeout(() => {
+        setMessagePopups((prev) => ({
+          ...prev,
+          [data.playerId]: null,
+        }));
+      }, 5000);
+    };
+
+    socket.on("chatMessagePopup", handleMessagePopup);
+    return () => {
+      socket.off("chatMessagePopup", handleMessagePopup);
+    };
+  }, [id, room?.hasChat, userId]);
+
+  // Ensure open-chat server flag is reset if user leaves while chat is open.
+  useEffect(() => {
+    return () => {
+      const socket = getSocket();
+      if (socket && roomRef.current?.hasChat && showChatRef.current && userId) {
+        socket.emit("toggleChatOpen", id, userId);
+      }
+    };
+  }, [id, userId]);
 
   // --- Dealer reveal + roomReady ---
   // Mirrors the browser flow: the server reveals one card per player to
@@ -532,9 +667,8 @@ export default function GameRoomPage() {
             ...prev,
             [pid]: (prev[pid] || 0) + 1,
           }));
-          // Wait 100ms between cards so dealing moves smoothly without lag
-          // or trailing state delays.
-          await new Promise((res) => setTimeout(res, 100));
+          // Match web animation cadence so mixed native/web rooms stay in sync.
+          await new Promise((res) => setTimeout(res, 400));
         }
       }
 
@@ -806,6 +940,43 @@ export default function GameRoomPage() {
     });
   };
 
+  const handleOpenChat = () => {
+    const socket = getSocket();
+    if (!socket || !room?.hasChat || !userId || showChat) return;
+
+    socket.emit("toggleChatOpen", id, userId);
+    setShowChat(true);
+  };
+
+  const handleCloseChat = () => {
+    const socket = getSocket();
+    if (!socket || !room?.hasChat || !userId || !showChat) return;
+
+    socket.emit("toggleChatOpen", id, userId);
+    setShowChat(false);
+  };
+
+  const handleSendChatMessage = (content: string) => {
+    const socket = getSocket();
+    const message = content.trim();
+    if (!socket || !room?.hasChat || !userId || !message) return;
+
+    const player = room.users.find((roomUser) => roomUser.id === userId);
+    if (!player) return;
+
+    socket.emit("addChatMessage", id, {
+      id: `msg_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`,
+      sender: {
+        id: player.id,
+        username: player.username,
+        avatar: player.avatar,
+        color: player.color,
+      },
+      content: message,
+      timestamp: new Date(),
+    });
+  };
+
   const handleShareInvite = async () => {
     if (!room || !user || isGeneratingInvite) return;
     setIsGeneratingInvite(true);
@@ -899,6 +1070,7 @@ export default function GameRoomPage() {
             <GameTable
               gameInfo={gameInfo}
               rotatedPlayers={rotatedPlayers}
+              currentUserId={userId}
               dealingCards={dealingCards}
               visibleCards={visibleCards}
               frozenPlayedCards={frozenPlayedCards}
@@ -935,6 +1107,7 @@ export default function GameRoomPage() {
                       ? emojiPopup.emoji
                       : null
                   }
+                  messagePopup={messagePopups[player.id]?.message ?? null}
                 />
               </View>
             );
@@ -1006,6 +1179,24 @@ export default function GameRoomPage() {
 
           {/* Bottom-right controls */}
           <View style={styles.bottomControls}>
+            {room.hasChat ? (
+              <Pressable style={styles.ctrlBtn} onPress={handleOpenChat}>
+                <MaterialCommunityIcons
+                  name="message-text-outline"
+                  size={20}
+                  color="#00301b"
+                />
+                {chat?.unreadMessages &&
+                userId &&
+                (chat.unreadMessages[userId] ?? 0) > 0 ? (
+                  <View style={styles.chatBadge}>
+                    <Text style={styles.chatBadgeText}>
+                      {chat.unreadMessages[userId]}
+                    </Text>
+                  </View>
+                ) : null}
+              </Pressable>
+            ) : null}
             <Pressable style={styles.ctrlBtn} onPress={toggleMute}>
               <MaterialCommunityIcons
                 name={muted ? "volume-off" : "volume-high"}
@@ -1024,6 +1215,20 @@ export default function GameRoomPage() {
               />
             </Pressable>
           </View>
+
+          {showChat && room.hasChat && (
+            <View style={styles.chatPanel}>
+              <GameChat
+                messages={messages}
+                closeChat={handleCloseChat}
+                sendMessage={handleSendChatMessage}
+                title={t("gameChat", "title")}
+                emptyLabel={t("gameChat", "noMessages")}
+                placeholder={t("gameChat", "placeholder")}
+                sendLabel={t("gameChat", "send")}
+              />
+            </View>
+          )}
 
           {/* Emoji picker */}
           {showEmoji && (
@@ -1303,6 +1508,34 @@ const styles = StyleSheet.create({
     backgroundColor: "#03d163",
     alignItems: "center",
     justifyContent: "center",
+    position: "relative",
+  },
+  chatBadge: {
+    position: "absolute",
+    top: -4,
+    right: -4,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    paddingHorizontal: 4,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#e41639",
+    borderWidth: 1,
+    borderColor: "#fff",
+  },
+  chatBadgeText: {
+    color: "#fff",
+    fontSize: 10,
+    fontWeight: "800",
+  },
+  chatPanel: {
+    position: "absolute",
+    right: 58,
+    bottom: 10,
+    width: 320,
+    maxHeight: "75%",
+    zIndex: 50,
   },
   ctrlIcon: {
     fontSize: 18,

@@ -4,7 +4,7 @@ import { Image } from "expo-image";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { RoomUser } from "@/store/roomStore";
 import { GameInfo, TimerData } from "@/utils/gameTypes";
-import { getAvatarSource } from "@/utils/cardImages";
+import { getPlayerAvatarSource } from "@/utils/cardImages";
 
 interface PlayerBoxProps {
   player: RoomUser;
@@ -49,7 +49,7 @@ const PlayerBox: React.FC<PlayerBoxProps> = ({
   const ringColor = interpolateColor(timerProgress);
 
   const borderColor = player.color?.value || "#7fcfa8";
-  const avatarSource = getAvatarSource(player.avatar, player.botAvatar);
+  const avatarSource = getPlayerAvatarSource(player);
 
   const bidWinVisible =
     gameInfo?.status === "bid" ||

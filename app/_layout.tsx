@@ -1,11 +1,20 @@
 import { Stack, usePathname } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useEffect } from "react";
-import { View, ActivityIndicator } from "react-native";
+import { useEffect, useRef } from "react";
+import {
+  View,
+  Text,
+  StyleSheet,
+  ActivityIndicator,
+  Animated,
+  Easing,
+} from "react-native";
+import { Image } from "expo-image";
 import * as ScreenOrientation from "expo-screen-orientation";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { useAuthStore } from "@/store/authStore";
 import { LanguageProvider } from "@/context/LanguageContext";
+import GetMoreModal from "@/components/jCoinst/GetMoreModal";
 import "@/global.css";
 
 export default function RootLayout() {
@@ -44,6 +53,9 @@ export default function RootLayout() {
         <Stack screenOptions={{ headerShown: false, statusBarHidden: true }}>
           <Stack.Screen name="index" />
           <Stack.Screen name="auth" />
+          <Stack.Screen name="oauth-callback" />
+          <Stack.Screen name="verify-email" />
+          <Stack.Screen name="change-password" />
           <Stack.Screen
             name="game/[id]"
             options={{
@@ -57,18 +69,107 @@ export default function RootLayout() {
             options={{ headerShown: false, statusBarHidden: true }}
           />
         </Stack>
+        <GetMoreModal />
       </GestureHandlerRootView>
     </LanguageProvider>
   );
 }
 
 function LoadingScreen() {
+  const pulse = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    const animation = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, {
+          toValue: 1,
+          duration: 1300,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+        Animated.timing(pulse, {
+          toValue: 0,
+          duration: 1300,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+      ]),
+    );
+    animation.start();
+    return () => animation.stop();
+  }, [pulse]);
+
+  const scale = pulse.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1, 1.08],
+  });
+  const glowOpacity = pulse.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.22, 0.45],
+  });
+
   return (
     <LanguageProvider>
-      <View className="flex-1 items-center justify-center bg-gray-950">
+      <View
+        className="flex-1 items-center justify-center"
+        style={{ backgroundColor: "#052e16" }}
+      >
         <StatusBar hidden />
-        <ActivityIndicator size="large" color="#7fcfa8" />
+
+        {/* Soft decorative glows for depth */}
+        <Animated.View
+          pointerEvents="none"
+          style={[styles.glow, styles.glowTop, { opacity: glowOpacity }]}
+        />
+        <Animated.View
+          pointerEvents="none"
+          style={[styles.glow, styles.glowBottom, { opacity: glowOpacity }]}
+        />
+
+        <Animated.View style={{ transform: [{ scale }] }}>
+          <Image
+            source={require("@/assets/images/logo.png")}
+            style={{ width: 130, height: 130 }}
+            contentFit="contain"
+            transition={300}
+          />
+        </Animated.View>
+
+        <Text
+          className="text-white font-extrabold mt-6"
+          style={{ fontSize: 26, letterSpacing: 3 }}
+        >
+          JokerClash
+        </Text>
+
+        <View className="flex-row items-center gap-2.5 mt-8">
+          <ActivityIndicator size="small" color="#7fcfa8" />
+          <Text
+            className="font-semibold"
+            style={{ color: "#7fcfa8", fontSize: 14, letterSpacing: 2 }}
+          >
+            Loading...
+          </Text>
+        </View>
       </View>
     </LanguageProvider>
   );
 }
+
+const styles = StyleSheet.create({
+  glow: {
+    position: "absolute",
+    width: 240,
+    height: 240,
+    borderRadius: 120,
+    backgroundColor: "#7fcfa8",
+  },
+  glowTop: {
+    top: -60,
+    left: -60,
+  },
+  glowBottom: {
+    bottom: -80,
+    right: -60,
+  },
+});

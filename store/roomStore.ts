@@ -38,16 +38,22 @@ interface RoomState {
   rooms: Room[];
   totalRoomsCount: number;
   passwordPrompt: PasswordPrompt | null;
+  // When the user joins a room it sorts to the top of the lobby list; this id
+  // tells RoomList to scroll back to the top once that room reaches index 0.
+  pendingScrollRoomId: string | null;
   // Actions
   setRooms: (rooms: Room[], totalCount?: number) => void;
   openPasswordPrompt: (roomId: string, roomName: string) => void;
   closePasswordPrompt: () => void;
+  requestRoomScroll: (roomId: string) => void;
+  clearRoomScroll: () => void;
 }
 
 export const useRoomStore = create<RoomState>((set) => ({
   rooms: [],
   totalRoomsCount: 0,
   passwordPrompt: null,
+  pendingScrollRoomId: null,
 
   setRooms: (rooms, totalCount) =>
     set({ rooms, totalRoomsCount: totalCount ?? rooms.length }),
@@ -56,4 +62,8 @@ export const useRoomStore = create<RoomState>((set) => ({
     set({ passwordPrompt: { roomId, roomName } }),
 
   closePasswordPrompt: () => set({ passwordPrompt: null }),
+
+  requestRoomScroll: (roomId) => set({ pendingScrollRoomId: roomId }),
+
+  clearRoomScroll: () => set({ pendingScrollRoomId: null }),
 }));

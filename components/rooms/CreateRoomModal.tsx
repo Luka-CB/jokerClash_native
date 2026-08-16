@@ -110,7 +110,7 @@ export default function CreateRoomModal({
   const { user, usersOnline } = useAuthStore();
   const { rooms } = useRoomStore();
   const { t } = useLanguage();
-  const { jCoins, fetchJCoins } = useJCoinsStore();
+  const { jCoins, fetchJCoins, toggleGetMoreModal } = useJCoinsStore();
   const { stats } = useUserStatsStore();
 
   const [name, setName] = useState("");
@@ -133,7 +133,6 @@ export default function CreateRoomModal({
   const [error, setError] = useState<string | null>(null);
 
   const usersOnlineCount = usersOnline?.length ?? 0;
-  const showChatToggle = usersOnlineCount > 100 || status === "private";
   const defaultRoomName = t("createRoom", "placeholder").replace(
     "{number}",
     String(rooms.length + 1),
@@ -220,7 +219,7 @@ export default function CreateRoomModal({
     }
 
     const roomInUse = rooms.find((room) =>
-      room.users.some((u) => u.id === user._id),
+      room.users.some((u) => u.id === user._id && !u.isBot),
     );
     if (roomInUse) {
       setError(t("createRoom", "errors.alreadyInRoom"));
@@ -246,6 +245,7 @@ export default function CreateRoomModal({
     }
 
     if (currentJCoins && currentJCoins.raw < 100) {
+      toggleGetMoreModal(true);
       setError(t("createRoom", "errors.needCoins"));
       return;
     }
@@ -267,7 +267,7 @@ export default function CreateRoomModal({
       password: status === "private" ? password.trim() : null,
       bet: bet ? bet.trim() : null,
       hisht,
-      hasChat: showChatToggle ? hasChat : false,
+      hasChat,
       selectedDeckId,
       creatorId: user._id,
       createdAt: new Date(),
@@ -637,30 +637,27 @@ export default function CreateRoomModal({
                 return null;
               })()}
 
-              {/* Chat toggle (conditional) */}
-              {showChatToggle && (
-                <View className="flex-row items-center justify-between py-2">
-                  <View className="gap-0.5">
-                    <Text className="text-white font-medium text-sm">
-                      {t("createRoom", "enableChat")}
-                    </Text>
-                    <Text className="text-gray-500 text-xs">
-                      {status === "private"
-                        ? t("createRoom", "chatPrivate")
-                        : t("createRoom", "chatOnline").replace(
-                            "{count}",
-                            String(usersOnlineCount),
-                          )}
-                    </Text>
-                  </View>
-                  <Switch
-                    value={hasChat}
-                    onValueChange={setHasChat}
-                    trackColor={{ false: "#374151", true: "#7fcfa8" }}
-                    thumbColor={hasChat ? "#111827" : "#9ca3af"}
-                  />
+              <View className="flex-row items-center justify-between py-2">
+                <View className="gap-0.5">
+                  <Text className="text-white font-medium text-sm">
+                    {t("createRoom", "enableChat")}
+                  </Text>
+                  <Text className="text-gray-500 text-xs">
+                    {status === "private"
+                      ? t("createRoom", "chatPrivate")
+                      : t("createRoom", "chatOnline").replace(
+                          "{count}",
+                          String(usersOnlineCount),
+                        )}
+                  </Text>
                 </View>
-              )}
+                <Switch
+                  value={hasChat}
+                  onValueChange={setHasChat}
+                  trackColor={{ false: "#374151", true: "#7fcfa8" }}
+                  thumbColor={hasChat ? "#111827" : "#9ca3af"}
+                />
+              </View>
 
               {/* Create button */}
               <TouchableOpacity

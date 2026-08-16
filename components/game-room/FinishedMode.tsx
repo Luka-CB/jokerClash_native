@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, Pressable } from "react-native";
 import { Image } from "expo-image";
 import { RoomUser } from "@/store/roomStore";
 import { ScoreBoard } from "@/utils/gameTypes";
-import { getAvatarSource } from "@/utils/cardImages";
+import { getPlayerAvatarSource } from "@/utils/cardImages";
 
 interface FinishedModeProps {
   users: RoomUser[];
@@ -42,7 +42,7 @@ const FinishedMode: React.FC<FinishedModeProps> = ({
           <View key={u.id} style={styles.row}>
             <Text style={styles.rank}>{medal[i] ?? i + 1}</Text>
             <Image
-              source={getAvatarSource(u.avatar, u.botAvatar)}
+              source={getPlayerAvatarSource(u)}
               style={styles.avatar}
               contentFit="cover"
             />

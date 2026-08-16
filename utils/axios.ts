@@ -69,6 +69,11 @@ const buildCandidateUrls = async (): Promise<string[]> => {
 };
 
 const probeApiBaseUrl = async (): Promise<string> => {
+  const explicitEnvUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
+  if (explicitEnvUrl) {
+    return explicitEnvUrl.replace(/\/+$/, "");
+  }
+
   const candidates = await buildCandidateUrls();
 
   for (const candidate of candidates) {
@@ -112,6 +117,12 @@ const ensureBaseUrlReady = async () => {
 
 void ensureBaseUrlReady();
 
+export const getResolvedApiOrigin = async (): Promise<string> => {
+  await ensureBaseUrlReady();
+  const base = apiClient.defaults.baseURL || `${getDefaultBaseUrl()}/api`;
+  return base.replace(/\/api\/?$/, "");
+};
+
 // Inject the session cookie on every request
 apiClient.interceptors.request.use(async (config) => {
   await ensureBaseUrlReady();
@@ -147,6 +158,23 @@ apiClient.interceptors.response.use(
     return response;
   },
   (error) => {
+    const status = error?.response?.status as number | undefined;
+    const requestUrl = String(error?.config?.url || "");
+    const isSessionProbe = requestUrl.includes("/users/session-user");
+    const isVerifyEmailResend = requestUrl.includes(
+      "/emails/send-email/verify-email",
+    );
+
+    // Session checks are allowed to return 401 when no sid is present.
+    if (status === 401 && isSessionProbe) {
+      return Promise.reject(error);
+    }
+
+    // Verification resend can race session creation on some backends.
+    if (status === 401 && isVerifyEmailResend) {
+      return Promise.reject(error);
+    }
+
     console.error("API Error:", error.message);
     return Promise.reject(error);
   },

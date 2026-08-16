@@ -15,12 +15,13 @@ import { getSocket, connectSocket } from "@/utils/socket";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useAuthStore } from "@/store/authStore";
 import { useRoomStore, Room } from "@/store/roomStore";
+import { useJCoinsStore } from "@/store/jCoinsStore";
 import { soundManager } from "@/utils/sounds";
 import { useRouter } from "expo-router";
 import { useLanguage } from "@/context/LanguageContext";
 import api from "@/utils/axios";
+import { getCardAvatarSource } from "@/utils/cardImages";
 
-const API_URL = process.env.EXPO_PUBLIC_API_URL;
 const defaultAvatar = require("../../assets/images/default-avatar.jpeg");
 
 const PLAYER_COLORS = [
@@ -39,18 +40,14 @@ const navigatedRoomIds = new Set<string>();
 
 interface RoomCardProps {
   room: Room;
-  usersOnlineCount?: number;
   isPortrait?: boolean;
 }
 
-export default function RoomCard({
-  room,
-  usersOnlineCount = 0,
-  isPortrait = false,
-}: RoomCardProps) {
+export default function RoomCard({ room, isPortrait = false }: RoomCardProps) {
   const { user } = useAuthStore();
   const { t } = useLanguage();
-  const { openPasswordPrompt } = useRoomStore();
+  const { openPasswordPrompt, requestRoomScroll } = useRoomStore();
+  const { toggleGetMoreModal, fetchJCoins } = useJCoinsStore();
   const router = useRouter();
   const [showLeaveWarning, setShowLeaveWarning] = useState(false);
   const [isGeneratingInvite, setIsGeneratingInvite] = useState(false);
@@ -60,6 +57,7 @@ export default function RoomCard({
   const isLeavingRef = useRef(false);
 
   const occupiedSlots = room.users.filter((u) => u.status !== "left").length;
+  const activePlayers = room.users.filter((u) => u.status !== "left");
   const isFull = occupiedSlots >= 4;
   const isPrivate = room.status === "private";
   const isBetting = room.bet !== null && room.bet !== "classic";
@@ -97,7 +95,7 @@ export default function RoomCard({
   };
 
   const currentUserInRoom = room.users.find(
-    (u) => u.id === user?._id && u.status !== "left",
+    (u) => u.id === user?._id && u.status !== "left" && !u.isBot,
   );
 
   const roomIsActive = room.isActive || room.isDummyRoomActive;
@@ -111,8 +109,6 @@ export default function RoomCard({
         : room.hisht === "90"
           ? "900"
           : room.hisht;
-
-  const showChatIndicator = usersOnlineCount > 100 || isPrivate;
 
   const buildUserPayload = () => {
     if (!user) return null;
@@ -129,8 +125,6 @@ export default function RoomCard({
   useEffect(() => {
     if (!room || !user) return;
     if (isLeavingRef.current) return;
-    // Already navigated to (or are inside) the game — do not push again.
-    // NOTE: the lobby screen stays mounted beneath the game screen, so this
     // effect keeps re-running on every room socket update. Resetting the guard
     // in cleanup would re-push /game on each update, stacking screens until the
     // app crashes. The guard is only cleared when the user is no longer in the
@@ -234,6 +228,29 @@ export default function RoomCard({
       return;
     }
 
+    // Insufficient JCoins → open the daily-bonus (Get More) modal instead of
+    // joining, matching the web client.
+    let currentJCoins = useJCoinsStore.getState().jCoins;
+    if (!currentJCoins) {
+      await fetchJCoins();
+      currentJCoins = useJCoinsStore.getState().jCoins;
+    }
+
+    if (currentJCoins && currentJCoins.raw < 100) {
+      toggleGetMoreModal(true);
+      return;
+    }
+
+    if (
+      isBetting &&
+      currentJCoins &&
+      room.bet &&
+      parseInt(room.bet, 10) > currentJCoins.raw
+    ) {
+      toggleGetMoreModal(true);
+      return;
+    }
+
     let socket = getSocket();
     if (!socket) {
       console.log(
@@ -285,6 +302,8 @@ export default function RoomCard({
     };
 
     socket.once("error", handleJoinError);
+    // The joined room sorts to the top of the lobby — scroll up to reveal it.
+    requestRoomScroll(room.id);
     socket.emit("joinRoom", room.id, user._id, userData);
   };
 
@@ -305,7 +324,11 @@ export default function RoomCard({
 
     isLeavingRef.current = true;
 
-    socket.emit("leaveRoom", room.id, user._id);
+    if (room.isActive) {
+      socket.emit("updateUserStatus", room.id, user._id, "left");
+    } else {
+      socket.emit("leaveRoom", room.id, user._id);
+    }
     soundManager.stopAll();
     soundManager.setMuted(false);
     setShowLeaveWarning(false);
@@ -401,14 +424,10 @@ export default function RoomCard({
           ].map((pair, rowIdx) => (
             <View key={rowIdx} className="flex-row gap-2 justify-center">
               {pair.map((i) => {
-                const player = room.users[i];
-                const avatarUri = player?.avatar
-                  ? player.avatar.includes("default-avatar.jpeg")
-                    ? null
-                    : player.avatar.startsWith("http")
-                      ? player.avatar
-                      : `${API_URL}${player.avatar}`
-                  : null;
+                const player = activePlayers[i];
+                const avatarSource = player
+                  ? getCardAvatarSource(player)
+                  : defaultAvatar;
 
                 return (
                   <View
@@ -429,9 +448,7 @@ export default function RoomCard({
                     {player ? (
                       <>
                         <Image
-                          source={
-                            avatarUri ? { uri: avatarUri } : defaultAvatar
-                          }
+                          source={avatarSource}
                           style={{ width: 50, height: 50, borderRadius: 25 }}
                           contentFit="cover"
                         />
@@ -472,21 +489,17 @@ export default function RoomCard({
               </Text>
             </View>
           )}
-          {showChatIndicator && (
-            <View className="flex-row items-center gap-1">
-              <MaterialCommunityIcons
-                name="message-text-outline"
-                size={12}
-                color="#9ca3af"
-              />
-              <Text className="text-xs text-gray-400">
-                {t("rooms", "chat")}
-              </Text>
-              <Text className="text-xs text-primary-400 font-semibold">
-                {room.hasChat ? t("rooms", "on") : t("rooms", "off")}
-              </Text>
-            </View>
-          )}
+          <View className="flex-row items-center gap-1">
+            <MaterialCommunityIcons
+              name="message-text-outline"
+              size={12}
+              color="#9ca3af"
+            />
+            <Text className="text-xs text-gray-400">{t("rooms", "chat")}</Text>
+            <Text className="text-xs text-primary-400 font-semibold">
+              {room.hasChat ? t("rooms", "on") : t("rooms", "off")}
+            </Text>
+          </View>
           <View className="flex-row items-center gap-1">
             <MaterialCommunityIcons name="cash" size={12} color="#e41639" />
             <Text className="text-xs text-gray-400">

@@ -13,6 +13,17 @@ const LANGUAGE_KEY = "language";
 
 const messages = {
   en: {
+    getMore: {
+      title: "Get More JCoins",
+      subtitle: "Claim your daily free JCoins below.",
+      warning: "Insufficient JCoins",
+      rewardLabel: "Daily Free Claim",
+      rewardAmount: "get {amount}",
+      readyNow: "Ready to claim now",
+      nextClaim: "Next claim in {time}",
+      claimNow: "Claim Now",
+      availableNow: "Available now",
+    },
     language: {
       label: "Language",
       en: "English",
@@ -49,6 +60,7 @@ const messages = {
       signIn: "Sign In",
       signUp: "Sign Up",
       guest: "Guest",
+      close: "Close",
       welcome: "Welcome back",
       createAccount: "Create account",
       playGuest: "Play without an account",
@@ -57,14 +69,43 @@ const messages = {
       username: "Username",
       email: "Email",
       password: "Password",
+      confirmPassword: "Confirm password",
       male: "Male",
       female: "Female",
       createAccountButton: "Create Account",
       continueGuest: "Continue as Guest",
+      googleSignIn: "Sign in with Google",
       fillFields: "Please fill in all fields.",
+      passwordsDoNotMatch: "Passwords do not match.",
       signInFailed: "Sign in failed. Try again.",
       signUpFailed: "Sign up failed. Try again.",
       guestFailed: "Could not continue as guest. Try again.",
+      forgotPassword: "Forgot password?",
+      forgotUsername: "Forgot username?",
+      recoveryEmailRequired: "Please enter your email.",
+      recoveryPasswordHint:
+        "Enter your account email to receive password reset instructions.",
+      recoveryUsernameHint:
+        "Enter your account email to receive your username.",
+      recoverySendEmail: "Send Email",
+      recoveryCancel: "Cancel",
+      recoveryPasswordSent:
+        "Password recovery email sent. Check your inbox and spam folder.",
+      recoveryUsernameSent:
+        "Username recovery email sent. Check your inbox and spam folder.",
+      recoverySendFailed: "Could not send recovery email.",
+      verifyEmailFirstSent:
+        "Please verify your email first. We sent you a verification email.",
+      verifyEmailFirstUnconfirmed:
+        "Please verify your email first. Your account was created, but verification email delivery is not confirmed yet. Please try signing in again later to resend it.",
+      verifyEmailBeforeSignIn: "Please verify your email before signing in.",
+      resendVerificationEmail: "Resend verification email",
+      verifyEmailResent:
+        "Verification email sent. Check your inbox and spam folder.",
+      verifyEmailResendFailed:
+        "Could not resend the verification email right now. Please try again shortly.",
+      googleEmailAlreadyRegistered:
+        "This email is already registered with a password account. Please sign in with your username/password.",
     },
     rooms: {
       busy: "ROOM'S BUSY",
@@ -119,6 +160,12 @@ const messages = {
         needCoins: "You need at least 100 JCoins to create a room",
         notConnected: "Not connected to server",
       },
+    },
+    gameChat: {
+      title: "Chat",
+      noMessages: "No messages yet. Start the conversation!",
+      placeholder: "Type a message...",
+      send: "Send",
     },
     pages: {
       account: "Account",
@@ -529,6 +576,17 @@ const messages = {
     },
   },
   ka: {
+    getMore: {
+      title: "მიიღეთ მეტი JCoins",
+      subtitle: "მოითხოვეთ თქვენი ყოველდღიური უფასო JCoins ქვემოთ.",
+      warning: "JCoins არასაკმარისია",
+      rewardLabel: "ყოველდღიური უფასო მოთხოვნა",
+      rewardAmount: "მიიღეთ {amount}",
+      readyNow: "მზადაა ახლავე მოსათხოვნად",
+      nextClaim: "შემდეგი მოთხოვნა: {time}",
+      claimNow: "მოთხოვნა ახლა",
+      availableNow: "ხელმისაწვდომია ახლავე",
+    },
     language: { label: "ენა", en: "ინგლისური", ka: "ქართული", ru: "რუსული" },
     navigation: {
       lobby: "ოთახები",
@@ -560,6 +618,7 @@ const messages = {
       signIn: "შესვლა",
       signUp: "რეგისტრაცია",
       guest: "სტუმარი",
+      close: "დახურვა",
       welcome: "კეთილი დაბრუნება",
       createAccount: "ანგარიშის შექმნა",
       playGuest: "ითამაშეთ ანგარიშის გარეშე",
@@ -568,14 +627,43 @@ const messages = {
       username: "მომხმარებლის სახელი",
       email: "ელფოსტა",
       password: "პაროლი",
+      confirmPassword: "გაიმეორეთ პაროლი",
       male: "კაცი",
       female: "ქალი",
       createAccountButton: "ანგარიშის შექმნა",
       continueGuest: "სტუმრად გაგრძელება",
+      googleSignIn: "Google-ით შესვლა",
       fillFields: "გთხოვთ, შეავსოთ ყველა ველი.",
+      passwordsDoNotMatch: "პაროლები არ ემთხვევა.",
       signInFailed: "შესვლა ვერ მოხერხდა. სცადეთ თავიდან.",
       signUpFailed: "რეგისტრაცია ვერ მოხერხდა. სცადეთ თავიდან.",
       guestFailed: "სტუმრად გაგრძელება ვერ მოხერხდა. სცადეთ თავიდან.",
+      forgotPassword: "დაგავიწყდათ პაროლი?",
+      forgotUsername: "დაგავიწყდათ მომხმარებლის სახელი?",
+      recoveryEmailRequired: "გთხოვთ, შეიყვანეთ თქვენი ელფოსტა.",
+      recoveryPasswordHint:
+        "შეიყვანეთ თქვენი ანგარიშის ელფოსტა პაროლის აღდგენის ინსტრუქციის მისაღებად.",
+      recoveryUsernameHint:
+        "შეიყვანეთ თქვენი ანგარიშის ელფოსტა მომხმარებლის სახელის მისაღებად.",
+      recoverySendEmail: "ელფოსტის გაგზავნა",
+      recoveryCancel: "გაუქმება",
+      recoveryPasswordSent:
+        "პაროლის აღდგენის ელფოსტა გაიგზავნა. შეამოწმეთ შემოსულები და სპამი.",
+      recoveryUsernameSent:
+        "მომხმარებლის სახელის აღდგენის ელფოსტა გაიგზავნა. შეამოწმეთ შემოსულები და სპამი.",
+      recoverySendFailed: "აღდგენის ელფოსტის გაგზავნა ვერ მოხერხდა.",
+      verifyEmailFirstSent:
+        "გთხოვთ, ჯერ დაადასტუროთ ელფოსტა. ვერიფიკაციის ელფოსტა გამოგიგზავნეთ.",
+      verifyEmailFirstUnconfirmed:
+        "გთხოვთ, ჯერ დაადასტუროთ ელფოსტა. ანგარიში შეიქმნა, მაგრამ ელფოსტის მიწოდება ჯერ დადასტურებული არ არის. სცადეთ მოგვიანებით თავიდან შესვლა ხელახლა გასაგზავნად.",
+      verifyEmailBeforeSignIn: "გთხოვთ, შესვლამდე დაადასტუროთ თქვენი ელფოსტა.",
+      resendVerificationEmail: "ვერიფიკაციის ელფოსტის ხელახლა გაგზავნა",
+      verifyEmailResent:
+        "ვერიფიკაციის ელფოსტა გაიგზავნა. შეამოწმეთ შემოსულები და სპამი.",
+      verifyEmailResendFailed:
+        "ვერიფიკაციის ელფოსტის ხელახლა გაგზავნა ახლა ვერ მოხერხდა. სცადეთ ცოტა მოგვიანებით.",
+      googleEmailAlreadyRegistered:
+        "ეს ელფოსტა უკვე დაკავშირებულია პაროლით შექმნილ ანგარიშთან. გთხოვთ, შედით მომხმარებლის სახელით და პაროლით.",
     },
     rooms: {
       busy: "ოთახი დაკავებულია",
@@ -630,6 +718,12 @@ const messages = {
         needCoins: "ოთახის შესაქმნელად გჭირდებათ მინიმუმ 100 JCoins",
         notConnected: "სერვერთან კავშირი არ არის",
       },
+    },
+    gameChat: {
+      title: "ჩატი",
+      noMessages: "ჯერ შეტყობინებები არ არის. დაიწყეთ საუბარი!",
+      placeholder: "შეტყობინების დაწერა...",
+      send: "გაგზავნა",
     },
     pages: {
       account: "ანგარიში",
@@ -1066,6 +1160,17 @@ const messages = {
     },
   },
   ru: {
+    getMore: {
+      title: "Получить больше JCoins",
+      subtitle: "Заберите свои ежедневные бесплатные JCoins ниже.",
+      warning: "Недостаточно JCoins",
+      rewardLabel: "Ежедневная бесплатная заявка",
+      rewardAmount: "Получить {amount}",
+      readyNow: "Доступно для получения сейчас",
+      nextClaim: "Следующая заявка через {time}",
+      claimNow: "Забрать сейчас",
+      availableNow: "Доступно сейчас",
+    },
     language: {
       label: "Язык",
       en: "Английский",
@@ -1102,6 +1207,7 @@ const messages = {
       signIn: "Войти",
       signUp: "Регистрация",
       guest: "Гость",
+      close: "Закрыть",
       welcome: "С возвращением",
       createAccount: "Создать аккаунт",
       playGuest: "Играть без аккаунта",
@@ -1110,14 +1216,44 @@ const messages = {
       username: "Имя пользователя",
       email: "Электронная почта",
       password: "Пароль",
+      confirmPassword: "Подтвердите пароль",
       male: "Мужчина",
       female: "Женщина",
       createAccountButton: "Создать аккаунт",
       continueGuest: "Продолжить как гость",
+      googleSignIn: "Войти через Google",
       fillFields: "Пожалуйста, заполните все поля.",
+      passwordsDoNotMatch: "Пароли не совпадают.",
       signInFailed: "Не удалось войти. Попробуйте снова.",
       signUpFailed: "Не удалось зарегистрироваться. Попробуйте снова.",
       guestFailed: "Не удалось продолжить как гость. Попробуйте снова.",
+      forgotPassword: "Забыли пароль?",
+      forgotUsername: "Забыли имя пользователя?",
+      recoveryEmailRequired: "Пожалуйста, введите вашу электронную почту.",
+      recoveryPasswordHint:
+        "Введите электронную почту аккаунта, чтобы получить инструкции по сбросу пароля.",
+      recoveryUsernameHint:
+        "Введите электронную почту аккаунта, чтобы получить имя пользователя.",
+      recoverySendEmail: "Отправить письмо",
+      recoveryCancel: "Отмена",
+      recoveryPasswordSent:
+        "Письмо для восстановления пароля отправлено. Проверьте входящие и спам.",
+      recoveryUsernameSent:
+        "Письмо для восстановления имени пользователя отправлено. Проверьте входящие и спам.",
+      recoverySendFailed: "Не удалось отправить письмо для восстановления.",
+      verifyEmailFirstSent:
+        "Сначала подтвердите электронную почту. Мы отправили вам письмо для подтверждения.",
+      verifyEmailFirstUnconfirmed:
+        "Сначала подтвердите электронную почту. Аккаунт создан, но доставка письма подтверждения пока не подтверждена. Попробуйте снова войти позже, чтобы отправить письмо повторно.",
+      verifyEmailBeforeSignIn:
+        "Пожалуйста, подтвердите электронную почту перед входом.",
+      resendVerificationEmail: "Отправить письмо подтверждения повторно",
+      verifyEmailResent:
+        "Письмо подтверждения отправлено. Проверьте входящие и спам.",
+      verifyEmailResendFailed:
+        "Сейчас не удалось повторно отправить письмо подтверждения. Попробуйте немного позже.",
+      googleEmailAlreadyRegistered:
+        "Этот адрес электронной почты уже связан с аккаунтом на пароле. Пожалуйста, войдите с помощью имени пользователя и пароля.",
     },
     rooms: {
       busy: "КОМНАТА ЗАНЯТА",
@@ -1172,6 +1308,12 @@ const messages = {
         needCoins: "Для создания комнаты нужно как минимум 100 JCoins",
         notConnected: "Нет подключения к серверу",
       },
+    },
+    gameChat: {
+      title: "Чат",
+      noMessages: "Пока нет сообщений. Начните разговор!",
+      placeholder: "Введите сообщение...",
+      send: "Отправить",
     },
     pages: {
       account: "Аккаунт",

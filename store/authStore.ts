@@ -21,14 +21,18 @@ interface AuthState {
   usersOnline: string[];
   // Actions
   hydrate: () => Promise<void>;
-  signin: (username: string, password: string) => Promise<void>;
+  signin: (username: string, password: string) => Promise<UserData>;
   signup: (data: {
+    firstName?: string;
+    lastName?: string;
     username: string;
     email: string;
+    avatar?: string;
     gender: string;
     password: string;
-  }) => Promise<void>;
+  }) => Promise<UserData>;
   guest: () => Promise<void>;
+  setUser: (user: UserData | null) => void;
   logout: () => Promise<void>;
   setUsersOnline: (users: string[]) => void;
 }
@@ -72,6 +76,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       console.log("✓ Session ID saved from signin response");
     }
     set({ user: response.data });
+    return response.data;
   },
 
   signup: async (data) => {
@@ -87,6 +92,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       console.log("✓ Session ID saved from signup response");
     }
     set({ user: response.data.data });
+    return response.data.data;
   },
 
   guest: async () => {
@@ -101,6 +107,8 @@ export const useAuthStore = create<AuthState>((set) => ({
     }
     set({ user: response.data });
   },
+
+  setUser: (user) => set({ user }),
 
   logout: async () => {
     disconnectSocket();

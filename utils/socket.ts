@@ -14,8 +14,9 @@ export async function connectSocket(): Promise<Socket> {
     transports: ["websocket", "polling"],
     extraHeaders: sid ? { Cookie: `sid=${sid}` } : {},
     reconnection: true,
-    reconnectionAttempts: 5,
+    reconnectionAttempts: 100,
     reconnectionDelay: 1000,
+    reconnectionDelayMax: 10000,
   });
 
   return socket;

@@ -20,7 +20,8 @@ const PLAYER_COLORS = [
 
 export default function JoinPrivateRoomModal() {
   const { user } = useAuthStore();
-  const { passwordPrompt, closePasswordPrompt } = useRoomStore();
+  const { passwordPrompt, closePasswordPrompt, requestRoomScroll } =
+    useRoomStore();
 
   const [password, setPassword] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -58,13 +59,10 @@ export default function JoinPrivateRoomModal() {
       isGuest: user.isGuest,
     };
 
-    socket.emit(
-      "joinRoom",
-      passwordPrompt.roomId,
-      user._id,
-      userData,
-      { password: password.trim() },
-    );
+    requestRoomScroll(passwordPrompt.roomId);
+    socket.emit("joinRoom", passwordPrompt.roomId, user._id, userData, {
+      password: password.trim(),
+    });
 
     // Optimistically close — server will emit an error event if wrong password
     setIsSubmitting(false);
@@ -94,7 +92,10 @@ export default function JoinPrivateRoomModal() {
                 Private Room 🔒
               </Text>
               {passwordPrompt && (
-                <Text className="text-gray-400 text-xs mt-0.5" numberOfLines={1}>
+                <Text
+                  className="text-gray-400 text-xs mt-0.5"
+                  numberOfLines={1}
+                >
                   {passwordPrompt.roomName}
                 </Text>
               )}

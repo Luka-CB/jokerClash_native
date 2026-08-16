@@ -71,9 +71,81 @@ const botImages: Record<string, number> = {
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL;
 
+interface DeckImageItem {
+  url: string;
+  rank: string;
+  suit: string;
+}
+
+interface DeckPayload {
+  cardBack?: { url: string };
+  cardImages?: DeckImageItem[];
+}
+
+const toDeckKey = (rank?: string | null, suit?: string | null) =>
+  `${String(rank ?? "")}|${String(suit ?? "")}`;
+
+const normalizeAssetUrl = (url?: string | null): string | null => {
+  if (!url) return null;
+  if (url.startsWith("http://") || url.startsWith("https://")) return url;
+  if (!API_URL) return url;
+  return `${API_URL.replace(/\/+$/, "")}/${url.replace(/^\/+/, "")}`;
+};
+
+let activeDeckId = "default";
+let activeDeckCardBackUrl: string | null = null;
+let activeDeckMap = new Map<string, string>();
+
+export const clearActiveDeckImages = () => {
+  activeDeckId = "default";
+  activeDeckCardBackUrl = null;
+  activeDeckMap = new Map<string, string>();
+};
+
+export const setActiveDeckImages = (deckId: string, payload?: DeckPayload) => {
+  if (!deckId || deckId === "default" || !payload?.cardImages?.length) {
+    clearActiveDeckImages();
+    return;
+  }
+
+  const nextMap = new Map<string, string>();
+
+  for (const img of payload.cardImages) {
+    const normalized = normalizeAssetUrl(img.url);
+    if (!normalized) continue;
+    nextMap.set(toDeckKey(img.rank, img.suit), normalized);
+  }
+
+  if (nextMap.size === 0) {
+    clearActiveDeckImages();
+    return;
+  }
+
+  activeDeckId = deckId;
+  activeDeckMap = nextMap;
+  activeDeckCardBackUrl = normalizeAssetUrl(payload.cardBack?.url);
+};
+
+export const getCardBackImage = () => {
+  if (activeDeckId !== "default" && activeDeckCardBackUrl) {
+    return { uri: activeDeckCardBackUrl };
+  }
+
+  return cardBack;
+};
+
 // Resolve a playing card to its bundled image source.
 export const getCardImage = (card: PlayingCard | null | undefined) => {
   if (!card) return cardBack;
+
+  if (activeDeckId !== "default" && activeDeckMap.size > 0) {
+    const targetRank = card.joker ? "JOKER" : card.rank;
+    const targetSuit = card.joker ? card.color : card.suit;
+    const deckUrl = activeDeckMap.get(toDeckKey(targetRank, targetSuit));
+
+    if (deckUrl) return { uri: deckUrl };
+  }
+
   if (card.joker) {
     return card.color === "black"
       ? cardImages["joker-black"]
@@ -108,4 +180,41 @@ export const getAvatarSource = (
   if (bot) return bot;
 
   return defaultAvatar;
+};
+
+// Resolve an in-game seat's avatar. A seat shows the local bot face when the
+// occupant is away (status !== "active") or when it is actually a replacement
+// bot (isBot + botAvatar set). Active real players always keep their real
+// avatar, even if a botAvatar is present.
+export const getPlayerAvatarSource = (player: {
+  avatar?: string | null;
+  botAvatar?: string | null;
+  status?: string;
+  isBot?: boolean;
+}) => {
+  const isActiveSeat =
+    player.status === "active" || typeof player.status === "undefined";
+  const showBotAvatar =
+    !isActiveSeat || Boolean(player.isBot && player.botAvatar);
+  if (showBotAvatar) {
+    return getAvatarSource(null, player.botAvatar || "/bots/bot-1.jpeg");
+  }
+  return getAvatarSource(player.avatar, player.botAvatar);
+};
+
+// Resolve a lobby room-card seat's avatar. A real player keeps their real
+// avatar while merely away (inactive); only seats that are actually left or
+// occupied by a replacement bot (isBot + botAvatar) show the local bot face.
+export const getCardAvatarSource = (player: {
+  avatar?: string | null;
+  botAvatar?: string | null;
+  status?: string;
+  isBot?: boolean;
+}) => {
+  const showBotAvatar =
+    player.status === "left" || Boolean(player.isBot && player.botAvatar);
+  if (showBotAvatar) {
+    return getAvatarSource(null, player.botAvatar || "/bots/bot-1.jpeg");
+  }
+  return getAvatarSource(player.avatar, player.botAvatar);
 };

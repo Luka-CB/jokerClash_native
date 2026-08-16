@@ -9,7 +9,7 @@ import {
 } from "react-native";
 import { Image } from "expo-image";
 import { PlayedCard, RoomUser } from "@/utils/gameTypes";
-import { getCardImage, cardBack } from "@/utils/cardImages";
+import { getCardBackImage, getCardImage } from "@/utils/cardImages";
 
 interface LastPlayedCardsProps {
   lastPlayedCards: PlayedCard[] | null | undefined;
@@ -57,7 +57,7 @@ const LastPlayedCards: React.FC<LastPlayedCardsProps> = ({
                   }}
                 >
                   <Image
-                    source={cardBack}
+                    source={getCardBackImage()}
                     style={{ width: CARD_W, height: CARD_H }}
                     contentFit="contain"
                   />

@@ -4,7 +4,7 @@ import { Image } from "expo-image";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { RoomUser } from "@/store/roomStore";
 import { GameInfo, PlayedCard, PlayingCard } from "@/utils/gameTypes";
-import { getCardImage, cardBack } from "@/utils/cardImages";
+import { getCardBackImage, getCardImage } from "@/utils/cardImages";
 import LastPlayedCards from "./LastPlayedCards";
 
 type SuitIconName =
@@ -32,6 +32,7 @@ const playedTransform: Record<number, { x: number; y: number; rot: string }> = {
 interface GameTableProps {
   gameInfo: GameInfo | null;
   rotatedPlayers: RoomUser[];
+  currentUserId?: string | null;
   dealingCards: Record<string, number>;
   visibleCards?: Record<string, PlayingCard[]>;
   frozenPlayedCards?: PlayedCard[] | null;
@@ -86,7 +87,7 @@ const DealtCard: React.FC<{
       ]}
     >
       <Image
-        source={cardBack}
+        source={getCardBackImage()}
         style={styles.dealCardImg}
         contentFit="contain"
       />
@@ -162,14 +163,37 @@ const SlidingPlayedCard: React.FC<{
 const GameTable: React.FC<GameTableProps> = ({
   gameInfo,
   rotatedPlayers,
+  currentUserId,
   dealingCards,
   visibleCards = {},
   frozenPlayedCards,
   winnerSeatIndex = null,
   suppressLastTrick = false,
 }) => {
-  const getSeatIndex = (playerId: string) =>
-    rotatedPlayers.findIndex((p) => p.id === playerId);
+  const getSeatIndex = (playerId: string, playerIndex?: number) => {
+    const gamePlayers = gameInfo?.players;
+
+    if (
+      Array.isArray(gamePlayers) &&
+      gamePlayers.length > 0 &&
+      currentUserId &&
+      gamePlayers.includes(currentUserId)
+    ) {
+      const meIndex = gamePlayers.indexOf(currentUserId);
+      const rawIndex =
+        gamePlayers.indexOf(playerId) >= 0
+          ? gamePlayers.indexOf(playerId)
+          : typeof playerIndex === "number" && playerIndex >= 0
+            ? playerIndex
+            : -1;
+
+      if (rawIndex >= 0) {
+        return (rawIndex - meIndex + gamePlayers.length) % gamePlayers.length;
+      }
+    }
+
+    return rotatedPlayers.findIndex((p) => p.id === playerId);
+  };
 
   // Keep the completed trick visible during the short server transition where
   // playedCards is cleared before the freeze state update reaches the table.
@@ -196,7 +220,11 @@ const GameTable: React.FC<GameTableProps> = ({
     <View style={styles.felt} pointerEvents="box-none">
       {/* Deck + trump card near the center */}
       <View style={styles.deckArea}>
-        <Image source={cardBack} style={styles.deckCard} contentFit="contain" />
+        <Image
+          source={getCardBackImage()}
+          style={styles.deckCard}
+          contentFit="contain"
+        />
         {trumpCard && !isNines ? (
           <Image
             source={getCardImage(trumpCard)}
@@ -279,7 +307,7 @@ const GameTable: React.FC<GameTableProps> = ({
 
       {/* Played cards overlapping in the centre as a trick */}
       {displayedCards.map((pc, idx) => {
-        const seat = getSeatIndex(pc.playerId);
+        const seat = getSeatIndex(pc.playerId, pc.playerIndex);
         return (
           <SlidingPlayedCard
             key={`played-${pc.playerId}-${pc.card.id}`}
