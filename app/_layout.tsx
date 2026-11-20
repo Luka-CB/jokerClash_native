@@ -2,6 +2,7 @@ import { Stack, usePathname } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useRef } from "react";
 import {
+  AppState,
   View,
   Text,
   StyleSheet,
@@ -13,6 +14,7 @@ import { Image } from "expo-image";
 import * as ScreenOrientation from "expo-screen-orientation";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { useAuthStore } from "@/store/authStore";
+import { soundManager } from "@/utils/sounds";
 import { LanguageProvider } from "@/context/LanguageContext";
 import GetMoreModal from "@/components/jCoinst/GetMoreModal";
 import "@/global.css";
@@ -26,6 +28,14 @@ export default function RootLayout() {
   useEffect(() => {
     hydrate();
   }, [hydrate]);
+
+  useEffect(() => {
+    soundManager.setAppActive(AppState.currentState === "active");
+    const subscription = AppState.addEventListener("change", (state) => {
+      soundManager.setAppActive(state === "active");
+    });
+    return () => subscription.remove();
+  }, []);
 
   useEffect(() => {
     const isGameRoute = pathname.startsWith("/game/");

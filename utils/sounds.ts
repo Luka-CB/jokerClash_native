@@ -51,6 +51,7 @@ class SoundManager {
   private dealPlayers: AudioPlayer[] = [];
   private dealPlayerIndex = 0;
   private isMuted = false;
+  private isAppActive = true;
   private configured = false;
 
   private ensureAudioMode() {
@@ -95,7 +96,7 @@ class SoundManager {
   }
 
   play(name: SoundName) {
-    if (this.isMuted) return;
+    if (this.isMuted || !this.isAppActive) return;
     const key = (ALIASES[name] ?? name) as keyof typeof SOUND_SOURCES;
     if (!SOUND_SOURCES[key]) return;
     this.ensureAudioMode();
@@ -114,10 +115,17 @@ class SoundManager {
     this.isMuted = muted;
   }
 
+  setAppActive(active: boolean) {
+    this.isAppActive = active;
+    if (!active) this.stopAll();
+  }
+
   /** Stop every currently-playing sound immediately. */
   stopAll() {
-    for (const key of Object.keys(this.players)) {
-      const player = this.players[key];
+    for (const player of [
+      ...Object.values(this.players),
+      ...this.dealPlayers,
+    ]) {
       if (player) {
         try {
           player.pause();

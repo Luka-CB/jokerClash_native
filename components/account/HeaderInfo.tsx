@@ -4,7 +4,7 @@ import { useUserStatsStore } from "@/store/userStatsStore";
 import { useAvatarStore } from "@/store/avatarStore";
 import { useChangeUsernameStore } from "@/store/changeUsernameStore";
 import { useEffect } from "react";
-import { useLanguage } from "@/context/LanguageContext";
+import { useLanguage, type Translator } from "@/context/LanguageContext";
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL;
 const defaultAvatar = require("../../assets/images/default-avatar.jpeg");
@@ -21,14 +21,7 @@ interface HeaderInfoProps {
   provider: "local" | "google";
 }
 
-function timeAgo(
-  date: string,
-  t: (
-    section: string,
-    key: string,
-    params?: Record<string, string | number>,
-  ) => string,
-): string {
+function timeAgo(date: string, t: Translator): string {
   const now = new Date();
   const then = new Date(date);
   const seconds = Math.floor((now.getTime() - then.getTime()) / 1000);

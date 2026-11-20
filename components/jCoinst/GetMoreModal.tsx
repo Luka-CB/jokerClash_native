@@ -36,6 +36,7 @@ export default function GetMoreModal() {
     hasWarning,
     dailyClaim,
     dailyClaimStatus,
+    jCoins,
     fetchDailyClaimStatus,
     claimDailyFreeJCoins,
   } = useJCoinsStore();
@@ -98,7 +99,9 @@ export default function GetMoreModal() {
                 <MaterialCommunityIcons name="cash" size={22} color="#fbbf24" />
               </View>
 
-              {dailyClaim?.canClaim ? (
+              {jCoins && jCoins.raw >= 100 ? (
+                <Text style={styles.hint}>{t("getMore", "onlyBelow100")}</Text>
+              ) : dailyClaim?.canClaim ? (
                 <Text style={styles.hint}>{t("getMore", "readyNow")}</Text>
               ) : (
                 <Text style={styles.hint}>

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
+  AppState,
   View,
   Text,
   StyleSheet,
@@ -43,11 +44,20 @@ const EMOJIS = [
   "\u{1F600}",
   "\u{1F602}",
   "\u{1F60E}",
+  "\u{1F60D}",
+  "\u{1F618}",
+  "\u{1F62D}",
   "\u{1F621}",
   "\u{1F622}",
   "\u{1F44F}",
   "\u{1F525}",
   "\u{1F44D}",
+  "\u{1F44E}",
+  "\u{1F64C}",
+  "\u{1F914}",
+  "\u{1F923}",
+  "\u{1F389}",
+  "\u{2764}\u{FE0F}",
 ];
 
 const normalizeScore = (value: number, precision = 2) => {
@@ -65,6 +75,7 @@ export default function GameRoomPage() {
   const [room, setRoom] = useState<Room | null>(null);
   const [loading, setLoading] = useState(true);
   const [gameInfo, setGameInfo] = useState<GameInfo | null>(null);
+  const [revealInProgress, setRevealInProgress] = useState(false);
   const [hand, setHand] = useState<PlayingCard[]>([]);
   const [dealingCards, setDealingCards] = useState<Record<string, number>>({});
   const [visibleCards, setVisibleCards] = useState<
@@ -109,6 +120,12 @@ export default function GameRoomPage() {
     round: number;
   } | null>(null);
   const dealAnimationInFlightRef = useRef(false);
+  const activeDealRoundRef = useRef<number | null>(null);
+  const queuedDealRef = useRef<{
+    hand: PlayingCard[];
+    playerId: string;
+    round: number;
+  } | null>(null);
   const roundClearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const frozenRef = useRef(false);
   const roundWinnerRef = useRef<string | null>(null);
@@ -118,6 +135,7 @@ export default function GameRoomPage() {
   // from redisplaying the same already-animated trick afterward.
   const handledTrickSignatureRef = useRef<string | null>(null);
   const showChatRef = useRef(false);
+  const appStateRef = useRef(AppState.currentState);
 
   const getTrickSignature = (cards?: PlayedCard[] | null) =>
     cards && cards.length > 0
@@ -125,6 +143,18 @@ export default function GameRoomPage() {
       : null;
 
   const userId = user?._id;
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (nextState) => {
+      const wasActive = appStateRef.current === "active";
+      appStateRef.current = nextState;
+      if (wasActive && nextState !== "active" && userId) {
+        getSocket()?.emit("updateUserStatus", id, userId, "busy");
+      }
+    });
+
+    return () => subscription.remove();
+  }, [id, userId]);
 
   // Rotate players so the current user is always at the bottom seat.
   const rotatedPlayers = useMemo(() => {
@@ -351,6 +381,7 @@ export default function GameRoomPage() {
     const handlePrepare = () => {
       setVisibleCards({});
       revealInProgressRef.current = true;
+      setRevealInProgress(true);
     };
 
     const handleStep = (step: {
@@ -370,6 +401,7 @@ export default function GameRoomPage() {
 
     const handleDone = () => {
       revealInProgressRef.current = false;
+      setRevealInProgress(false);
     };
 
     socket.on("dealerRevealPrepare", handlePrepare);
@@ -542,8 +574,8 @@ export default function GameRoomPage() {
             frozenRef.current = false;
             roundClearTimerRef.current = null;
           }, 200);
-        }, 600);
-      }, 1500);
+        }, 800);
+      }, 700);
       prevPlayedCountRef.current = count;
       return;
     }
@@ -574,8 +606,8 @@ export default function GameRoomPage() {
               frozenRef.current = false;
               roundClearTimerRef.current = null;
             }, 200);
-          }, 600);
-        }, 1500);
+          }, 800);
+        }, 700);
       }
       prevPlayedCountRef.current = count;
       return;
@@ -658,7 +690,7 @@ export default function GameRoomPage() {
         ),
       );
 
-      await new Promise((res) => setTimeout(res, 50));
+      await new Promise((res) => setTimeout(res, 20));
 
       for (let round = 1; round <= targetPerPlayer; round++) {
         for (const pid of dealingOrder) {
@@ -668,7 +700,7 @@ export default function GameRoomPage() {
             [pid]: (prev[pid] || 0) + 1,
           }));
           // Match web animation cadence so mixed native/web rooms stay in sync.
-          await new Promise((res) => setTimeout(res, 400));
+          await new Promise((res) => setTimeout(res, 180));
         }
       }
 
@@ -707,8 +739,17 @@ export default function GameRoomPage() {
         return;
       }
 
-      if (dealAnimationInFlightRef.current) return;
+      if (dealAnimationInFlightRef.current) {
+        // A faster client may start the next deal before this animation ends.
+        // Ignore same-batch player events, but queue a distinct deal phase.
+        if (activeDealRoundRef.current !== data.round) {
+          queuedDealRef.current = data;
+        }
+        return;
+      }
+
       dealAnimationInFlightRef.current = true;
+      activeDealRoundRef.current = data.round;
 
       const isNines = roomRef.current?.type === "nines";
       // Nines refill after trump: data.round is the number of cards to deal.
@@ -763,6 +804,13 @@ export default function GameRoomPage() {
             setDealingCards({});
           }
           // isNines first deal: other players' stacks stay at 3 (no else).
+
+          activeDealRoundRef.current = null;
+          const queuedDeal = queuedDealRef.current;
+          if (queuedDeal) {
+            queuedDealRef.current = null;
+            onDealCards(queuedDeal);
+          }
         });
     };
 
@@ -815,6 +863,33 @@ export default function GameRoomPage() {
     socket.on("legalMoves", handleLegal);
     return () => {
       socket.off("legalMoves", handleLegal);
+    };
+  }, [id, userId]);
+
+  // A rejected optimistic play may have already been removed locally.
+  useEffect(() => {
+    const socket = getSocket();
+    if (!socket || !userId) return;
+
+    const handleInvalidMove = (payload: {
+      roomId: string;
+      playerId: string;
+      hand?: PlayingCard[];
+    }) => {
+      if (
+        payload.roomId !== id ||
+        payload.playerId !== userId ||
+        !Array.isArray(payload.hand)
+      ) {
+        return;
+      }
+
+      setHand(payload.hand);
+    };
+
+    socket.on("invalidMove", handleInvalidMove);
+    return () => {
+      socket.off("invalidMove", handleInvalidMove);
     };
   }, [id, userId]);
 
@@ -1016,6 +1091,24 @@ export default function GameRoomPage() {
   // being dealt). Used to keep the bid modal hidden until dealing completes,
   // which matters most for the nines refill (3 -> 9) after trump selection.
   const isDealingActive = Object.values(dealingCards).some((c) => c > 0);
+  const bidSum =
+    gameInfo?.handBids?.reduce(
+      (sum, handBid) =>
+        sum +
+        (handBid.bids.find((bid) => bid.handNumber === gameInfo.handCount)
+          ?.bid ?? 0),
+      0,
+    ) ?? 0;
+  const handSize =
+    gameInfo?.status === "playing" ? gameInfo.currentHand : null;
+  const stuffing =
+    handSize !== null && handSize !== undefined && bidSum < handSize
+      ? handSize - bidSum
+      : 0;
+  const tearing =
+    handSize !== null && handSize !== undefined && bidSum > handSize
+      ? bidSum - handSize
+      : 0;
 
   const canLeave =
     gameInfo?.status !== "dealing" &&
@@ -1033,6 +1126,23 @@ export default function GameRoomPage() {
       (gameInfo.status === "choosingTrump" &&
         gameInfo.currentPlayerId === userId))
   );
+
+  const syncStatus = !gameInfo
+    ? {
+        title: "Waiting for players to sync",
+        subtitle: "The game will start when everyone is connected.",
+      }
+    : revealInProgress
+      ? {
+          title: "Starting game",
+          subtitle: "Dealing cards to everyone...",
+        }
+      : gameInfo.status === "dealing" && !gameInfo.dealerId
+        ? {
+            title: "Waiting for players to sync",
+            subtitle: "The game will start when everyone is connected.",
+          }
+        : null;
 
   if (loading) {
     return (
@@ -1081,6 +1191,34 @@ export default function GameRoomPage() {
                   handledTrickSignatureRef.current
               }
             />
+            <View style={styles.tableMeta} pointerEvents="none">
+              <Text style={styles.tableMetaText}>
+                {t("rooms", "penalty")} {room.hisht}
+              </Text>
+              <Text style={styles.tableMetaText}>
+                {t("createRoom", "gameType")}: {t("rooms", room.type)}
+              </Text>
+              {room.bet && room.bet !== "classic" ? (
+                <Text style={styles.tableMetaText}>
+                  {t("rooms", "bet")} {room.bet}
+                </Text>
+              ) : null}
+              {gameInfo?.currentHand != null ? (
+                <Text style={styles.tableMetaText}>
+                  {t("gameTable", "distribution")} {gameInfo.currentHand}
+                </Text>
+              ) : null}
+              {stuffing > 0 ? (
+                <Text style={styles.tableMetaText}>
+                  {t("gameTable", "stuffing")} {stuffing}
+                </Text>
+              ) : null}
+              {tearing > 0 ? (
+                <Text style={styles.tableMetaText}>
+                  {t("gameTable", "tearing")} {tearing}
+                </Text>
+              ) : null}
+            </View>
           </View>
 
           {/* Player boxes positioned around the table edges */}
@@ -1124,6 +1262,7 @@ export default function GameRoomPage() {
                 userId={userId}
                 socket={getSocket()}
                 legalCardIds={legalCardIds}
+                isTrickAnimating={frozenPlayedCards !== null}
                 onLocalPlay={handleLocalPlay}
               />
             </View>
@@ -1145,7 +1284,7 @@ export default function GameRoomPage() {
           {room.status === "private" &&
             user &&
             room.creatorId === user._id &&
-            !gameInfo?.isActive && (
+            !room.isActive && (
               <Pressable
                 style={[styles.iconBtn, styles.shareBtn]}
                 onPress={handleShareInvite}
@@ -1227,6 +1366,14 @@ export default function GameRoomPage() {
                 placeholder={t("gameChat", "placeholder")}
                 sendLabel={t("gameChat", "send")}
               />
+            </View>
+          )}
+
+          {syncStatus && (
+            <View style={styles.syncOverlay} pointerEvents="none">
+              <ActivityIndicator color="#98fbcb" size="small" />
+              <Text style={styles.syncTitle}>{syncStatus.title}</Text>
+              <Text style={styles.syncSubtitle}>{syncStatus.subtitle}</Text>
             </View>
           )}
 
@@ -1426,6 +1573,30 @@ const styles = StyleSheet.create({
     color: "#9fb3aa",
     fontSize: 14,
   },
+  syncOverlay: {
+    position: "absolute",
+    top: "38%",
+    left: 24,
+    right: 24,
+    alignItems: "center",
+    gap: 8,
+    padding: 18,
+    borderRadius: 14,
+    backgroundColor: "rgba(5, 20, 14, 0.9)",
+    borderWidth: 1,
+    borderColor: "rgba(152, 251, 203, 0.35)",
+    zIndex: 35,
+  },
+  syncTitle: {
+    color: "#f1fff7",
+    fontSize: 16,
+    fontWeight: "700",
+  },
+  syncSubtitle: {
+    color: "#9fb3aa",
+    fontSize: 12,
+    textAlign: "center",
+  },
   boardArea: {
     flex: 1,
     position: "relative",
@@ -1442,6 +1613,23 @@ const styles = StyleSheet.create({
     borderWidth: 4,
     borderColor: "#06351f",
     overflow: "hidden",
+  },
+  tableMeta: {
+    position: "absolute",
+    left: 8,
+    bottom: 58,
+    maxWidth: "70%",
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: "rgba(0, 0, 0, 0.45)",
+    gap: 2,
+    zIndex: 5,
+  },
+  tableMetaText: {
+    color: "#d1fae5",
+    fontSize: 10,
+    fontWeight: "600",
   },
   seat: {
     position: "absolute",

@@ -8,7 +8,8 @@ import {
   ScrollView,
 } from "react-native";
 import { Image } from "expo-image";
-import { PlayedCard, RoomUser } from "@/utils/gameTypes";
+import { PlayedCard } from "@/utils/gameTypes";
+import { RoomUser } from "@/store/roomStore";
 import { getCardBackImage, getCardImage } from "@/utils/cardImages";
 
 interface LastPlayedCardsProps {
@@ -212,21 +213,6 @@ const styles = StyleSheet.create({
     gap: 12,
     alignItems: "flex-start",
   },
-  tableContainer: {
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  miniTable: {
-    width: 200,
-    height: 200,
-    position: "relative",
-  },
-  miniCardWrapper: {
-    position: "absolute",
-    alignItems: "center",
-    gap: 2,
-    width: 60,
-  },
   seatDot: {
     width: 18,
     height: 18,
@@ -241,11 +227,6 @@ const styles = StyleSheet.create({
     color: "#98fbcb",
     fontSize: 9,
     fontWeight: "800",
-  },
-  miniModalCard: {
-    width: 46,
-    height: 70,
-    borderRadius: 4,
   },
   miniCardLabel: {
     color: "#cbd5d0",
@@ -298,12 +279,6 @@ const styles = StyleSheet.create({
     color: "#cbd5d0",
     fontSize: 9,
     fontWeight: "600",
-  },
-  seatLabel: {
-    color: "#98fbcb",
-    fontSize: 10,
-    fontWeight: "700",
-    textTransform: "uppercase",
   },
   modalCard: {
     width: 50,

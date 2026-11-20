@@ -1,16 +1,9 @@
 import { View, Text } from "react-native";
 import { useUserActivityStore } from "@/store/userActivityStore";
 import { useEffect } from "react";
-import { useLanguage } from "@/context/LanguageContext";
+import { useLanguage, type Translator } from "@/context/LanguageContext";
 
-function timeAgo(
-  date: string,
-  t: (
-    section: string,
-    key: string,
-    params?: Record<string, string | number>,
-  ) => string,
-): string {
+function timeAgo(date: string, t: Translator): string {
   const now = new Date();
   const then = new Date(date);
   const seconds = Math.floor((now.getTime() - then.getTime()) / 1000);

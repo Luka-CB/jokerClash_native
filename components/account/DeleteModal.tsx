@@ -56,7 +56,7 @@ export function DeleteModal() {
   const [additionalFeedback, setAdditionalFeedback] = useState("");
 
   useEffect(() => {
-    let timeout: NodeJS.Timeout;
+    let timeout: ReturnType<typeof setTimeout>;
 
     if (status === "failed" && error) {
       Alert.alert(t("accountScreen", "profile.errorTitle"), error);

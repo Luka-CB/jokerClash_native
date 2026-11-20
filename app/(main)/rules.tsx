@@ -143,7 +143,6 @@ export default function RulesScreen() {
     {
       title: t("rulesScreen", "scoring.3.title"),
       body: t("rulesScreen", "scoring.3.body"),
-      formula: t("rulesScreen", "scoring.3.formula"),
     },
   ];
 

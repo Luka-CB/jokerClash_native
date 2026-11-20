@@ -69,7 +69,7 @@ const DealtCard: React.FC<{
   React.useEffect(() => {
     Animated.timing(anim, {
       toValue: { x: 0, y: 0 },
-      duration: 210,
+      duration: 140,
       easing: Easing.out(Easing.cubic),
       useNativeDriver: true,
     }).start();
@@ -113,13 +113,13 @@ const SlidingPlayedCard: React.FC<{
       Animated.parallel([
         Animated.timing(slideAnim, {
           toValue: { x: target.x, y: target.y },
-          duration: 500,
+          duration: 800,
           easing: Easing.in(Easing.cubic),
           useNativeDriver: true,
         }),
         Animated.timing(slideRot, {
           toValue: 1,
-          duration: 500,
+          duration: 800,
           useNativeDriver: true,
         }),
       ]).start();

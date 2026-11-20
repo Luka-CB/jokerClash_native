@@ -24,7 +24,7 @@ export function ChangeUsernameModal() {
   } = useChangeUsernameStore();
 
   useEffect(() => {
-    let timeout: NodeJS.Timeout;
+    let timeout: ReturnType<typeof setTimeout>;
 
     if (status === "success") {
       Alert.alert(

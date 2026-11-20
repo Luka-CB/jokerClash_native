@@ -3,6 +3,7 @@ import { connectSocket, getSocket } from "@/utils/socket";
 import { useRoomStore, Room } from "@/store/roomStore";
 import { useAuthStore } from "@/store/authStore";
 import useFilterStore from "@/store/filterStore";
+import { useJCoinsStore } from "@/store/jCoinsStore";
 
 interface GetRoomsPayload {
   rooms: Room[];
@@ -12,6 +13,7 @@ interface GetRoomsPayload {
 export function useRooms() {
   const setRooms = useRoomStore((s) => s.setRooms);
   const setUsersOnline = useAuthStore((s) => s.setUsersOnline);
+  const fetchJCoins = useJCoinsStore((s) => s.fetchJCoins);
   const { checkedFilters, searchQuery } = useFilterStore();
 
   useEffect(() => {
@@ -27,6 +29,12 @@ export function useRooms() {
     const handleUsersOnline = (users: string[]) => {
       if (mounted) {
         setUsersOnline(users);
+      }
+    };
+
+    const handleJCoinsChanged = () => {
+      if (mounted) {
+        void fetchJCoins();
       }
     };
 
@@ -47,6 +55,7 @@ export function useRooms() {
       activeSocket = socket;
       socket.on("getRooms", handleRooms);
       socket.on("usersOnline", handleUsersOnline);
+      socket.on("jCoinsChanged", handleJCoinsChanged);
       socket.io.on("reconnect", handleReconnect);
 
       const initialQuery = useFilterStore.getState().searchQuery.trim();
@@ -62,10 +71,11 @@ export function useRooms() {
       if (activeSocket) {
         activeSocket.off("getRooms", handleRooms);
         activeSocket.off("usersOnline", handleUsersOnline);
+        activeSocket.off("jCoinsChanged", handleJCoinsChanged);
         activeSocket.io.off("reconnect", handleReconnect);
       }
     };
-  }, [setRooms, setUsersOnline, checkedFilters]);
+  }, [setRooms, setUsersOnline, fetchJCoins, checkedFilters]);
 
   // Re-fetch rooms when filters change
   useEffect(() => {

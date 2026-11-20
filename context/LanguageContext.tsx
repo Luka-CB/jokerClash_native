@@ -23,12 +23,19 @@ const messages = {
       nextClaim: "Next claim in {time}",
       claimNow: "Claim Now",
       availableNow: "Available now",
+      onlyBelow100: "Available only when your balance is below 100 JCoins.",
     },
     language: {
       label: "Language",
       en: "English",
       ka: "Georgian",
       ru: "Russian",
+    },
+    invite: {
+      invalidToken: "Invalid invite link",
+      notFound: "Invite not found or expired",
+      roomFull: "Room is full",
+      gameStarted: "Game already in progress",
     },
     navigation: {
       lobby: "Lobby",
@@ -128,6 +135,11 @@ const messages = {
       classic: "Classic",
       nines: "Nines",
       searchRooms: "Search rooms...",
+    },
+    gameTable: {
+      distribution: "Distributed by:",
+      stuffing: "Stuffing:",
+      tearing: "Tearing:",
     },
     createRoom: {
       title: "Create Room",
@@ -434,7 +446,7 @@ const messages = {
           ],
         },
         section4: {
-          title: "4. Children&apos;s Privacy",
+          title: "4. Children's Privacy",
           body: "Our service is intended for players aged 13+. We do not knowingly collect personal data from children under this age. If such data is discovered, it is deleted promptly.",
         },
         section5: {
@@ -586,8 +598,15 @@ const messages = {
       nextClaim: "შემდეგი მოთხოვნა: {time}",
       claimNow: "მოთხოვნა ახლა",
       availableNow: "ხელმისაწვდომია ახლავე",
+      onlyBelow100: "ხელმისაწვდომია მხოლოდ მაშინ, როცა ბალანსი 100 JCoins-ზე ნაკლებია.",
     },
     language: { label: "ენა", en: "ინგლისური", ka: "ქართული", ru: "რუსული" },
+    invite: {
+      invalidToken: "არასწორი მოწვევის ბმული",
+      notFound: "მოწვევა ვერ მოიძებნა ან ვადა გაუვიდა",
+      roomFull: "ოთახი სავსეა",
+      gameStarted: "თამაში უკვე მიმდინარეობს",
+    },
     navigation: {
       lobby: "ოთახები",
       account: "ანგარიში",
@@ -687,6 +706,11 @@ const messages = {
       nines: "ცხრიანები",
       searchRooms: "ოთახების ძებნა...",
     },
+    gameTable: {
+      distribution: "კარტის განაწილება:",
+      stuffing: "შეტენვა:",
+      tearing: "წაგლეჯვა:",
+    },
     createRoom: {
       title: "ოთახის შექმნა",
       gameType: "თამაშის ტიპი",
@@ -704,7 +728,7 @@ const messages = {
       cardDeck: "კარტი",
       enableChat: "ჩართეთ ჩატი თამაშის დროს",
       chatPrivate: "მისაწვდომია პირად ოთახებში",
-      chatOnline: "მისაწვდომია ({count} онлайн)",
+      chatOnline: "მისაწვდომია ({count} ონლაინ)",
       createButton: "ოთახის შექმნა",
       placeholder: "ოთახი {number}",
       previewHint: "გაუსვით ან დააწკაპუნეთ ნავიგაციისთვის",
@@ -1170,12 +1194,19 @@ const messages = {
       nextClaim: "Следующая заявка через {time}",
       claimNow: "Забрать сейчас",
       availableNow: "Доступно сейчас",
+      onlyBelow100: "Доступно, только если на балансе меньше 100 JCoins.",
     },
     language: {
       label: "Язык",
       en: "Английский",
       ka: "Грузинский",
       ru: "Русский",
+    },
+    invite: {
+      invalidToken: "Неверная ссылка-приглашение",
+      notFound: "Приглашение не найдено или срок его действия истёк",
+      roomFull: "Комната заполнена",
+      gameStarted: "Игра уже идёт",
     },
     navigation: {
       lobby: "Лобби",
@@ -1276,6 +1307,11 @@ const messages = {
       classic: "Классика",
       nines: "Девятки",
       searchRooms: "Поиск комнат...",
+    },
+    gameTable: {
+      distribution: "Распределение карт:",
+      stuffing: "Начинка:",
+      tearing: "Разрыв:",
     },
     createRoom: {
       title: "Создать комнату",
@@ -1752,14 +1788,17 @@ const messages = {
 } as const;
 
 type Messages = (typeof messages)[Locale];
+
+export type Translator = (
+  section: keyof Messages,
+  key: string,
+  params?: Record<string, string | number>,
+) => string;
+
 type LanguageContextValue = {
   locale: Locale;
   setLocale: (locale: Locale) => void;
-  t: (
-    section: keyof Messages,
-    key: string,
-    params?: Record<string, string | number>,
-  ) => string;
+  t: Translator;
 };
 
 const LanguageContext = createContext<LanguageContextValue | null>(null);

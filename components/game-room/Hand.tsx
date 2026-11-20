@@ -20,6 +20,7 @@ interface HandProps {
   userId: string;
   socket: Socket | null;
   legalCardIds: string[];
+  isTrickAnimating: boolean;
   onLocalPlay: (cardId: string) => void;
 }
 
@@ -65,6 +66,7 @@ const DraggableCard: React.FC<{
   const translateX = useSharedValue(0);
   const translateY = useSharedValue(0);
   const scale = useSharedValue(1);
+  const cardImage = useMemo(() => getCardImage(card), [card]);
 
   const play = (c: PlayingCard) => onPlay(c);
 
@@ -111,7 +113,7 @@ const DraggableCard: React.FC<{
         ]}
       >
         <Image
-          source={getCardImage(card)}
+          source={cardImage}
           style={[styles.cardImage, expanded && styles.expandedCardImage]}
           contentFit="fill"
         />
@@ -129,6 +131,7 @@ const Hand: React.FC<HandProps> = ({
   userId,
   socket,
   legalCardIds,
+  isTrickAnimating,
   onLocalPlay,
 }) => {
   const [jokerCard, setJokerCard] = useState<PlayingCard | null>(null);
@@ -138,7 +141,9 @@ const Hand: React.FC<HandProps> = ({
   const legalSet = useMemo(() => new Set(legalCardIds), [legalCardIds]);
 
   const isPlayerTurn =
-    gameInfo.status === "playing" && gameInfo.currentPlayerId === userId;
+    !isTrickAnimating &&
+    gameInfo.status === "playing" &&
+    gameInfo.currentPlayerId === userId;
   const playedCardsEmpty =
     !gameInfo.playedCards || gameInfo.playedCards.length === 0;
 
@@ -153,6 +158,7 @@ const Hand: React.FC<HandProps> = ({
   }, [sortedCards.length, hasPlayedReveal]);
 
   const emitPlay = (card: PlayingCard) => {
+    if (isTrickAnimating) return;
     if (!socket || !gameInfo.roomId || !gameInfo.currentPlayerId) return;
     if (gameInfo.currentPlayerId !== userId) return;
     socket.emit("playCard", {
@@ -403,6 +409,7 @@ export default React.memo(Hand, (prev, next) => {
   if (prev.legalCardIds.some((id, i) => id !== next.legalCardIds[i]))
     return false;
   if (prev.userId !== next.userId) return false;
+  if (prev.isTrickAnimating !== next.isTrickAnimating) return false;
   // Compare only the gameInfo fields that affect the hand
   const pg = prev.gameInfo;
   const ng = next.gameInfo;

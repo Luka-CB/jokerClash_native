@@ -11,6 +11,7 @@ import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useAuthStore } from "@/store/authStore";
 import { useJCoinsStore } from "@/store/jCoinsStore";
 import { useRatingStore } from "@/store/ratingStore";
+import { useUserStatsStore } from "@/store/userStatsStore";
 import useFilterStore from "@/store/filterStore";
 import Search from "@/components/rooms/Search";
 import BotIndicator from "@/components/layout/BotIndicator";
@@ -37,6 +38,7 @@ export default function Header({ onCreateRoom }: HeaderProps) {
   const { jCoins, fetchJCoins, clearJCoins, toggleGetMoreModal } =
     useJCoinsStore();
   const { rating, fetchRating, clearRating } = useRatingStore();
+  const { fetchStats } = useUserStatsStore();
   const { showFilterOptions, toggleFilterOptions } = useFilterStore();
   const { t } = useLanguage();
   const { width, height } = useWindowDimensions();
@@ -55,7 +57,15 @@ export default function Header({ onCreateRoom }: HeaderProps) {
 
     fetchJCoins();
     fetchRating();
-  }, [user, fetchJCoins, fetchRating, clearJCoins, clearRating]);
+    fetchStats();
+  }, [
+    user,
+    fetchJCoins,
+    fetchRating,
+    fetchStats,
+    clearJCoins,
+    clearRating,
+  ]);
 
   const getTrendIcon = (trend: "up" | "down" | "stable") => {
     if (trend === "up") return "▲";

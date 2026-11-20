@@ -220,34 +220,38 @@ export default function RoomCard({ room, isPortrait = false }: RoomCardProps) {
       return;
     }
 
+    // Guests can join free rooms but cannot access registered-user stats.
+    // Only fetch and validate JCoins for registered users.
+    if (!user.isGuest) {
+      await fetchJCoins();
+      const { jCoins: currentJCoins, status } = useJCoinsStore.getState();
+
+      if (status !== "success" || !currentJCoins) {
+        Alert.alert("Error", t("rooms", "connectionFailed"));
+        return;
+      }
+
+      if (currentJCoins && currentJCoins.raw < 100) {
+        toggleGetMoreModal(true);
+        return;
+      }
+
+      if (
+        isBetting &&
+        currentJCoins &&
+        room.bet &&
+        parseInt(room.bet, 10) > currentJCoins.raw
+      ) {
+        toggleGetMoreModal(true);
+        return;
+      }
+    }
+
     if (isPrivate) {
       console.log(
         "[RoomCard] handleJoin: Room is private, prompting for password",
       );
       openPasswordPrompt(room.id, room.name);
-      return;
-    }
-
-    // Insufficient JCoins → open the daily-bonus (Get More) modal instead of
-    // joining, matching the web client.
-    let currentJCoins = useJCoinsStore.getState().jCoins;
-    if (!currentJCoins) {
-      await fetchJCoins();
-      currentJCoins = useJCoinsStore.getState().jCoins;
-    }
-
-    if (currentJCoins && currentJCoins.raw < 100) {
-      toggleGetMoreModal(true);
-      return;
-    }
-
-    if (
-      isBetting &&
-      currentJCoins &&
-      room.bet &&
-      parseInt(room.bet, 10) > currentJCoins.raw
-    ) {
-      toggleGetMoreModal(true);
       return;
     }
 
@@ -336,6 +340,7 @@ export default function RoomCard({ room, isPortrait = false }: RoomCardProps) {
 
   const handleContinue = () => {
     if (!user || !currentUserInRoom) return;
+    getSocket()?.emit("updateUserStatus", room.id, user._id, "active");
     isLeavingRef.current = false;
     hasNavigatedRef.current = true;
     navigatedRoomIds.add(room.id);

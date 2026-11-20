@@ -1,10 +1,10 @@
 {
   "expo": {
-    "name": "joker_native",
+    "name": "Joker Clash",
     "slug": "joker_native",
     "version": "1.0.0",
     "orientation": "default",
-    "icon": "./assets/images/logo.png",
+    "icon": "./assets/images/icon.png",
     "scheme": "jokernative",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
@@ -22,12 +22,17 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/images/logo.png"
+        "backgroundColor": "#052e16",
+        "foregroundImage": "./assets/images/icon-adaptive-foreground.png"
       },
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
-      "package": "com.luka_cb.joker_native"
+      "package": "com.luka_cb.joker_native",
+      "permissions": ["android.permission.MODIFY_AUDIO_SETTINGS"],
+      "blockedPermissions": [
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
+      ]
     },
     "web": {
       "output": "static",
@@ -53,11 +58,25 @@
           "microphonePermission": false,
           "recordAudioAndroid": false
         }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "targetSdkVersion": 36
+          }
+        }
       ]
     ],
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "89c461c0-fa77-4fb3-a7dc-5948d4a0afbd"
+      }
     }
   }
 }
