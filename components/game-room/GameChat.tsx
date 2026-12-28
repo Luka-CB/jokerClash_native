@@ -20,6 +20,8 @@ interface GameChatProps {
   emptyLabel: string;
   placeholder: string;
   sendLabel: string;
+  onInputFocus?: () => void;
+  onInputBlur?: () => void;
 }
 
 const GameChat: React.FC<GameChatProps> = ({
@@ -30,6 +32,8 @@ const GameChat: React.FC<GameChatProps> = ({
   emptyLabel,
   placeholder,
   sendLabel,
+  onInputFocus,
+  onInputBlur,
 }) => {
   const [message, setMessage] = useState("");
   const scrollRef = useRef<ScrollView>(null);
@@ -108,6 +112,8 @@ const GameChat: React.FC<GameChatProps> = ({
         <TextInput
           value={message}
           onChangeText={setMessage}
+          onFocus={onInputFocus}
+          onBlur={onInputBlur}
           placeholder={placeholder}
           placeholderTextColor="#9ca3af"
           style={styles.input}
@@ -134,6 +140,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#7fcfa8",
     overflow: "hidden",
+    flexShrink: 1,
     minHeight: 280,
     maxHeight: 520,
   },
@@ -161,7 +168,8 @@ const styles = StyleSheet.create({
   },
   messages: {
     flexGrow: 0,
-    minHeight: 190,
+    flexShrink: 1,
+    minHeight: 120,
     maxHeight: 390,
   },
   messagesContent: {

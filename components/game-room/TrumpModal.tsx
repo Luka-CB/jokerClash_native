@@ -1,6 +1,7 @@
 import React from "react";
 import { View, Text, StyleSheet, Pressable } from "react-native";
 import { Socket } from "socket.io-client";
+import { haptics } from "@/utils/haptics";
 
 interface TrumpModalProps {
   socket: Socket | null;
@@ -17,6 +18,7 @@ const SUITS: { suit: string; symbol: string; color: string }[] = [
 const TrumpModal: React.FC<TrumpModalProps> = ({ socket, roomId }) => {
   const handleChooseTrump = (suit: string) => {
     if (!socket || !roomId) return;
+    haptics.play();
     socket.emit("chooseTrumpCard", roomId, {
       id: "none",
       suit,

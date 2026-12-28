@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { View, Text, StyleSheet, Pressable } from "react-native";
 import { Socket } from "socket.io-client";
 import { HandBid } from "@/utils/gameTypes";
+import { haptics } from "@/utils/haptics";
 
 interface BidModalProps {
   socket: Socket | null;
@@ -40,6 +41,7 @@ const BidModal: React.FC<BidModalProps> = ({
 
   const handleBidClick = (bid: number) => {
     if (!socket) return;
+    haptics.play();
     setChoosingBid(true);
     socket.emit("updateBids", roomId, {
       playerId: currentPlayerId,

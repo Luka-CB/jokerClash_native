@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from "react";
 import { View, Text, StyleSheet, Animated, Easing } from "react-native";
+import { haptics } from "@/utils/haptics";
 
 // ─── Your-Turn popup ────────────────────────────────────────────────────────
 
@@ -20,6 +21,7 @@ export const TurnPopup: React.FC<TurnPopupProps> = ({ phase }) => {
   const translateY = useRef(new Animated.Value(-20)).current;
 
   useEffect(() => {
+    haptics.turn();
     Animated.parallel([
       Animated.timing(opacity, {
         toValue: 1,
@@ -70,12 +72,14 @@ interface JokerPopupProps {
   username: string;
   requestedSuit: string; // raw suit from card, already normalised (trump/no trump/suit)
   type: "need" | "takes";
+  isPortrait?: boolean;
 }
 
 export const JokerPopup: React.FC<JokerPopupProps> = ({
   username,
   requestedSuit,
   type,
+  isPortrait = false,
 }) => {
   const opacity = useRef(new Animated.Value(0)).current;
   const translateY = useRef(new Animated.Value(20)).current;
@@ -111,7 +115,11 @@ export const JokerPopup: React.FC<JokerPopupProps> = ({
 
   return (
     <Animated.View
-      style={[styles.jokerPopup, { opacity, transform: [{ translateY }] }]}
+      style={[
+        styles.jokerPopup,
+        isPortrait && styles.portraitJokerPopup,
+        { opacity, transform: [{ translateY }] },
+      ]}
       pointerEvents="none"
     >
       <Text style={styles.jokerUsername} numberOfLines={1}>
@@ -164,6 +172,9 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     zIndex: 50,
     gap: 2,
+  },
+  portraitJokerPopup: {
+    bottom: 232,
   },
   jokerUsername: {
     color: "#fff",

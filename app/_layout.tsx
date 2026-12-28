@@ -1,4 +1,4 @@
-import { Stack, usePathname } from "expo-router";
+import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useRef } from "react";
 import {
@@ -11,7 +11,6 @@ import {
   Easing,
 } from "react-native";
 import { Image } from "expo-image";
-import * as ScreenOrientation from "expo-screen-orientation";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { useAuthStore } from "@/store/authStore";
 import { soundManager } from "@/utils/sounds";
@@ -22,7 +21,6 @@ import "@/global.css";
 export default function RootLayout() {
   const hydrate = useAuthStore((s) => s.hydrate);
   const isLoading = useAuthStore((s) => s.isLoading);
-  const pathname = usePathname();
 
   // Restore the persisted session (incl. guests) on every app start / reload.
   useEffect(() => {
@@ -36,15 +34,6 @@ export default function RootLayout() {
     });
     return () => subscription.remove();
   }, []);
-
-  useEffect(() => {
-    const isGameRoute = pathname.startsWith("/game/");
-    ScreenOrientation.lockAsync(
-      isGameRoute
-        ? ScreenOrientation.OrientationLock.LANDSCAPE
-        : ScreenOrientation.OrientationLock.DEFAULT,
-    ).catch(() => {});
-  }, [pathname]);
 
   // With edgeToEdgeEnabled on Android, the status bar is hidden via
   // WindowInsetsControllerCompat in MainActivity.kt. The declarative

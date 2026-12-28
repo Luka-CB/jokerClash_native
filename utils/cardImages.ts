@@ -1,6 +1,7 @@
 // Static asset maps for cards, bots and the default avatar.
 // Metro requires literal require() calls, so every asset is mapped explicitly.
 
+import { Image } from "expo-image";
 import type { PlayingCard } from "./gameTypes";
 
 export const cardBack = require("../assets/cards/card-back.png");
@@ -96,6 +97,23 @@ let activeDeckId = "default";
 let activeDeckCardBackUrl: string | null = null;
 let activeDeckMap = new Map<string, string>();
 
+const getBundledCardImage = (card: PlayingCard) => {
+  if (card.joker) {
+    return card.color === "black"
+      ? cardImages["joker-black"]
+      : cardImages["joker-red"];
+  }
+  const key = `${card.suit}-${card.rank?.toLowerCase()}`;
+  return cardImages[key] ?? cardBack;
+};
+
+// Warm the image cache as soon as a custom deck is selected so the first cards
+// dealt do not render blank while their remote images download.
+const prefetchDeckImages = (urls: string[]) => {
+  if (urls.length === 0) return;
+  void Image.prefetch(urls, { cachePolicy: "memory-disk" });
+};
+
 export const clearActiveDeckImages = () => {
   activeDeckId = "default";
   activeDeckCardBackUrl = null;
@@ -124,6 +142,11 @@ export const setActiveDeckImages = (deckId: string, payload?: DeckPayload) => {
   activeDeckId = deckId;
   activeDeckMap = nextMap;
   activeDeckCardBackUrl = normalizeAssetUrl(payload.cardBack?.url);
+
+  prefetchDeckImages([
+    ...nextMap.values(),
+    ...(activeDeckCardBackUrl ? [activeDeckCardBackUrl] : []),
+  ]);
 };
 
 export const getCardBackImage = () => {
@@ -146,13 +169,7 @@ export const getCardImage = (card: PlayingCard | null | undefined) => {
     if (deckUrl) return { uri: deckUrl };
   }
 
-  if (card.joker) {
-    return card.color === "black"
-      ? cardImages["joker-black"]
-      : cardImages["joker-red"];
-  }
-  const key = `${card.suit}-${card.rank?.toLowerCase()}`;
-  return cardImages[key] ?? cardBack;
+  return getBundledCardImage(card);
 };
 
 // Resolve a user / bot avatar to an Image source object.

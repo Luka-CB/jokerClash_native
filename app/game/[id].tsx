@@ -8,10 +8,12 @@ import {
   ActivityIndicator,
   Share,
   Alert,
+  useWindowDimensions,
 } from "react-native";
 import { useLocalSearchParams, useRouter, Redirect } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaView } from "react-native-safe-area-context";
+import * as ScreenOrientation from "expo-screen-orientation";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useAuthStore } from "@/store/authStore";
 import { Room, RoomUser } from "@/store/roomStore";
@@ -26,6 +28,7 @@ import {
   ChatRoom,
 } from "@/utils/gameTypes";
 import { soundManager } from "@/utils/sounds";
+import { haptics } from "@/utils/haptics";
 import GameTable from "@/components/game-room/GameTable";
 import PlayerBox from "@/components/game-room/PlayerBox";
 import Hand from "@/components/game-room/Hand";
@@ -71,6 +74,12 @@ export default function GameRoomPage() {
   const { user } = useAuthStore();
   const { t } = useLanguage();
   const router = useRouter();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const isPortrait = windowHeight >= windowWidth;
+  const [chatInputFocused, setChatInputFocused] = useState(false);
+  // Bumped once the room's card deck is applied so the table and hand re-read
+  // the (module-level) deck sources instead of keeping the bundled defaults.
+  const [deckVersion, setDeckVersion] = useState(0);
 
   const [room, setRoom] = useState<Room | null>(null);
   const [loading, setLoading] = useState(true);
@@ -194,7 +203,18 @@ export default function GameRoomPage() {
   }, [room]);
   useEffect(() => {
     showChatRef.current = showChat;
+    if (!showChat) setChatInputFocused(false);
   }, [showChat]);
+
+  // Hand the rotation back to the system once the game screen is left, so a
+  // manual orientation chosen during play does not stick to other screens.
+  useEffect(() => {
+    return () => {
+      ScreenOrientation.lockAsync(
+        ScreenOrientation.OrientationLock.DEFAULT,
+      ).catch(() => {});
+    };
+  }, []);
   useEffect(() => {
     rotatedPlayersRef.current = rotatedPlayers;
   }, [rotatedPlayers]);
@@ -206,6 +226,7 @@ export default function GameRoomPage() {
     const selectedDeckId = room?.selectedDeckId;
     if (!selectedDeckId || selectedDeckId === "default") {
       clearActiveDeckImages();
+      setDeckVersion((version) => version + 1);
       return;
     }
 
@@ -214,10 +235,12 @@ export default function GameRoomPage() {
       .then((response) => {
         if (cancelled) return;
         setActiveDeckImages(selectedDeckId, response.data);
+        setDeckVersion((version) => version + 1);
       })
       .catch(() => {
         if (cancelled) return;
         clearActiveDeckImages();
+        setDeckVersion((version) => version + 1);
       });
 
     return () => {
@@ -525,11 +548,16 @@ export default function GameRoomPage() {
     const prev = prevPlayedCountRef.current;
     const numPlayers = rotatedPlayersRef.current.length || 4;
 
-    // A new card just landed (count grew): play sound if it wasn't played by us.
+    // A new card just landed (count grew): haptic when it hits the table and
+    // sound if it wasn't played by us.
     if (count > prev) {
       const newest = played[played.length - 1];
-      if (newest && newest.playerId !== userId) {
-        soundManager.play(newest.card?.joker ? "playJoker" : "playCard");
+      if (newest) {
+        if (newest.card?.joker) haptics.joker();
+        else haptics.cardLanded();
+        if (newest.playerId !== userId) {
+          soundManager.play(newest.card?.joker ? "playJoker" : "playCard");
+        }
       }
     }
     // Edge case: the server may batch the 4→0 transition so we never see count=4
@@ -540,10 +568,14 @@ export default function GameRoomPage() {
       const lastSet = gameInfo?.lastPlayedCards;
       if (lastSet && lastSet.length > prev) {
         // A new card was added and then cleared — the newest in lastSet is the
-        // one we missed. Play only if it wasn't played by us.
+        // one we missed.
         const missed = lastSet[lastSet.length - 1];
-        if (missed && missed.playerId !== userId) {
-          soundManager.play(missed.card?.joker ? "playJoker" : "playCard");
+        if (missed) {
+          if (missed.card?.joker) haptics.joker();
+          else haptics.cardLanded();
+          if (missed.playerId !== userId) {
+            soundManager.play(missed.card?.joker ? "playJoker" : "playCard");
+          }
         }
       }
     }
@@ -562,6 +594,7 @@ export default function GameRoomPage() {
           );
           setWinnerSeatIndex(seatIdx >= 0 ? seatIdx : null);
           soundManager.play("winCards");
+          if (wid === userId) haptics.win();
         }
         roundClearTimerRef.current = setTimeout(() => {
           setFrozenPlayedCards([]);
@@ -594,6 +627,7 @@ export default function GameRoomPage() {
             );
             setWinnerSeatIndex(seatIdx >= 0 ? seatIdx : null);
             soundManager.play("winCards");
+            if (wid === userId) haptics.win();
           }
           roundClearTimerRef.current = setTimeout(() => {
             setFrozenPlayedCards([]);
@@ -1020,6 +1054,7 @@ export default function GameRoomPage() {
     if (!socket || !room?.hasChat || !userId || showChat) return;
 
     socket.emit("toggleChatOpen", id, userId);
+    setChatInputFocused(false);
     setShowChat(true);
   };
 
@@ -1028,7 +1063,16 @@ export default function GameRoomPage() {
     if (!socket || !room?.hasChat || !userId || !showChat) return;
 
     socket.emit("toggleChatOpen", id, userId);
+    setChatInputFocused(false);
     setShowChat(false);
+  };
+
+  const handleToggleOrientation = () => {
+    void ScreenOrientation.lockAsync(
+      isPortrait
+        ? ScreenOrientation.OrientationLock.LANDSCAPE
+        : ScreenOrientation.OrientationLock.PORTRAIT_UP,
+    ).catch(() => {});
   };
 
   const handleSendChatMessage = (content: string) => {
@@ -1176,11 +1220,13 @@ export default function GameRoomPage() {
           {/* The oval felt. Clipped (overflow hidden) so only the table
               visuals live in here — controls/players/hand are siblings below
               so they are not cut off by the rounded border. */}
-          <View style={styles.board}>
+          <View style={[styles.board, isPortrait && styles.portraitBoard]}>
             <GameTable
+              key={`table-${deckVersion}`}
               gameInfo={gameInfo}
               rotatedPlayers={rotatedPlayers}
               currentUserId={userId}
+              isPortrait={isPortrait}
               dealingCards={dealingCards}
               visibleCards={visibleCards}
               frozenPlayedCards={frozenPlayedCards}
@@ -1191,7 +1237,13 @@ export default function GameRoomPage() {
                   handledTrickSignatureRef.current
               }
             />
-            <View style={styles.tableMeta} pointerEvents="none">
+            <View
+              style={[
+                styles.tableMeta,
+                isPortrait && styles.portraitTableMeta,
+              ]}
+              pointerEvents="none"
+            >
               <Text style={styles.tableMetaText}>
                 {t("rooms", "penalty")} {room.hisht}
               </Text>
@@ -1224,8 +1276,9 @@ export default function GameRoomPage() {
           {/* Player boxes positioned around the table edges */}
           {rotatedPlayers.map((player, index) => {
             const position = SEAT_POSITIONS[index] ?? "bottom";
-            const seatStyle =
-              position === "bottom" && handVisible
+            const seatStyle = isPortrait
+              ? portraitSeatStyles[position]
+              : position === "bottom" && handVisible
                 ? seatStyles.bottomWithHand
                 : seatStyles[position];
             return (
@@ -1233,6 +1286,7 @@ export default function GameRoomPage() {
                 <PlayerBox
                   player={player}
                   position={position}
+                  isPortrait={isPortrait}
                   isCurrentUser={player.id === userId}
                   gameInfo={gameInfo}
                   bid={getBids(player.id)}
@@ -1253,8 +1307,15 @@ export default function GameRoomPage() {
 
           {/* Current player's hand */}
           {handVisible && userId && gameInfo && (
-            <View style={styles.handArea} pointerEvents="box-none">
+            <View
+              style={[
+                styles.handArea,
+                isPortrait && styles.portraitHandArea,
+              ]}
+              pointerEvents="box-none"
+            >
               <Hand
+                key={`hand-${deckVersion}`}
                 hand={
                   gameInfo.status === "choosingTrump" ? hand.slice(0, 3) : hand
                 }
@@ -1270,7 +1331,11 @@ export default function GameRoomPage() {
 
           {/* Top-left scoreboard button */}
           <Pressable
-            style={[styles.iconBtn, styles.scoreBtn]}
+            style={[
+              styles.iconBtn,
+              styles.scoreBtn,
+              isPortrait && styles.portraitTopButton,
+            ]}
             onPress={() => setShowScoreboard(true)}
           >
             <MaterialCommunityIcons
@@ -1286,7 +1351,11 @@ export default function GameRoomPage() {
             room.creatorId === user._id &&
             !room.isActive && (
               <Pressable
-                style={[styles.iconBtn, styles.shareBtn]}
+                style={[
+                  styles.iconBtn,
+                  styles.shareBtn,
+                  isPortrait && styles.portraitShareButton,
+                ]}
                 onPress={handleShareInvite}
                 disabled={isGeneratingInvite}
               >
@@ -1302,12 +1371,35 @@ export default function GameRoomPage() {
               </Pressable>
             )}
 
+          {/* Orientation toggle — lets players rotate even with auto-rotate off */}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={
+              isPortrait ? "Switch to landscape" : "Switch to portrait"
+            }
+            style={[
+              styles.iconBtn,
+              styles.rotateBtn,
+              isPortrait && styles.portraitRotateButton,
+            ]}
+            onPress={handleToggleOrientation}
+          >
+            <MaterialCommunityIcons
+              name={
+                isPortrait ? "phone-rotate-landscape" : "phone-rotate-portrait"
+              }
+              size={20}
+              color="#00301b"
+            />
+          </Pressable>
+
           {/* Last played cards — shows card backs, tap to see actual cards */}
           {/* Top-right close button */}
           <Pressable
             style={[
               styles.iconBtn,
               styles.closeBtn,
+              isPortrait && styles.portraitTopRightButton,
               !canLeave && styles.disabled,
             ]}
             disabled={!canLeave}
@@ -1317,7 +1409,12 @@ export default function GameRoomPage() {
           </Pressable>
 
           {/* Bottom-right controls */}
-          <View style={styles.bottomControls}>
+          <View
+            style={[
+              styles.bottomControls,
+              isPortrait && styles.portraitBottomControls,
+            ]}
+          >
             {room.hasChat ? (
               <Pressable style={styles.ctrlBtn} onPress={handleOpenChat}>
                 <MaterialCommunityIcons
@@ -1356,7 +1453,20 @@ export default function GameRoomPage() {
           </View>
 
           {showChat && room.hasChat && (
-            <View style={styles.chatPanel}>
+            <View
+              style={[
+                styles.chatPanel,
+                isPortrait && styles.portraitChatPanel,
+                isPortrait &&
+                  chatInputFocused && {
+                  // Moving it to the top keeps every control clear of the
+                  // keyboard, which overlays the window under edge-to-edge.
+                  top: 8,
+                  bottom: undefined,
+                  height: Math.max(280, Math.min(windowHeight * 0.52, 430)),
+                },
+              ]}
+            >
               <GameChat
                 messages={messages}
                 closeChat={handleCloseChat}
@@ -1365,6 +1475,8 @@ export default function GameRoomPage() {
                 emptyLabel={t("gameChat", "noMessages")}
                 placeholder={t("gameChat", "placeholder")}
                 sendLabel={t("gameChat", "send")}
+                onInputFocus={() => setChatInputFocused(true)}
+                onInputBlur={() => setChatInputFocused(false)}
               />
             </View>
           )}
@@ -1432,6 +1544,7 @@ export default function GameRoomPage() {
                 username={player?.username ?? ""}
                 requestedSuit={normSuit}
                 type={jokerType as "need" | "takes"}
+                isPortrait={isPortrait}
               />
             );
           })()}
@@ -1557,6 +1670,28 @@ const seatStyles = StyleSheet.create({
   },
 });
 
+const portraitSeatStyles = StyleSheet.create({
+  bottom: {
+    bottom: 8,
+    left: 8,
+  },
+  left: {
+    left: 4,
+    top: "36%",
+    marginTop: -32,
+  },
+  top: {
+    top: 8,
+    left: "50%",
+    marginLeft: -24,
+  },
+  right: {
+    right: 4,
+    top: "36%",
+    marginTop: -32,
+  },
+});
+
 const styles = StyleSheet.create({
   root: {
     flex: 1,
@@ -1614,6 +1749,21 @@ const styles = StyleSheet.create({
     borderColor: "#06351f",
     overflow: "hidden",
   },
+  portraitBoard: {
+    top: 18,
+    bottom: "42%",
+    left: 22,
+    right: 22,
+    borderRadius: 30,
+    borderWidth: 4,
+    borderColor: "#7fcfa8",
+    overflow: "visible",
+    shadowColor: "#98fbcb",
+    shadowOpacity: 0.22,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 0 },
+    elevation: 4,
+  },
   tableMeta: {
     position: "absolute",
     left: 8,
@@ -1625,6 +1775,14 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(0, 0, 0, 0.45)",
     gap: 2,
     zIndex: 5,
+  },
+  portraitTableMeta: {
+    left: 8,
+    bottom: 8,
+    maxWidth: "55%",
+    paddingHorizontal: 5,
+    paddingVertical: 4,
+    gap: 1,
   },
   tableMetaText: {
     color: "#d1fae5",
@@ -1647,6 +1805,14 @@ const styles = StyleSheet.create({
     zIndex: 15,
     overflow: "visible",
   },
+  portraitHandArea: {
+    bottom: 112,
+    left: 4,
+    right: 4,
+    minHeight: 112,
+    paddingTop: 0,
+    paddingBottom: 0,
+  },
   iconBtn: {
     position: "absolute",
     width: 40,
@@ -1661,15 +1827,36 @@ const styles = StyleSheet.create({
     left: 10,
     backgroundColor: "#03d163",
   },
+  portraitTopButton: {
+    top: 8,
+    left: 8,
+  },
   shareBtn: {
     top: 28,
     left: 58,
     backgroundColor: "#03d163",
   },
+  portraitShareButton: {
+    top: 8,
+    left: 56,
+  },
   closeBtn: {
     top: 28,
     right: 26,
     backgroundColor: "#e41639",
+  },
+  portraitTopRightButton: {
+    top: 8,
+    right: 8,
+  },
+  rotateBtn: {
+    top: 28,
+    right: 74,
+    backgroundColor: "#0ea5e9",
+  },
+  portraitRotateButton: {
+    top: 8,
+    right: 56,
   },
   disabled: {
     opacity: 0.4,
@@ -1688,6 +1875,10 @@ const styles = StyleSheet.create({
     right: 10,
     gap: 8,
     zIndex: 30,
+  },
+  portraitBottomControls: {
+    flexDirection: "row",
+    alignItems: "center",
   },
   ctrlBtn: {
     width: 40,
@@ -1724,6 +1915,13 @@ const styles = StyleSheet.create({
     width: 320,
     maxHeight: "75%",
     zIndex: 50,
+  },
+  portraitChatPanel: {
+    left: 12,
+    right: 12,
+    bottom: 62,
+    width: "auto",
+    maxHeight: "68%",
   },
   ctrlIcon: {
     fontSize: 18,

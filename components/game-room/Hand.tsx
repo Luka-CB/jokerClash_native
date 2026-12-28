@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { View, Text, StyleSheet, Pressable } from "react-native";
+import { View, Text, StyleSheet, Pressable, useWindowDimensions } from "react-native";
 import { Image } from "expo-image";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
@@ -13,6 +13,11 @@ import { Socket } from "socket.io-client";
 import { GameInfo, PlayingCard } from "@/utils/gameTypes";
 import { getCardImage } from "@/utils/cardImages";
 import { soundManager } from "@/utils/sounds";
+import { haptics } from "@/utils/haptics";
+
+// Module-level callbacks so gesture worklets can invoke them via runOnJS.
+const hapticGrab = () => haptics.grab();
+const hapticReject = () => haptics.reject();
 
 interface HandProps {
   hand: PlayingCard[];
@@ -61,8 +66,22 @@ const DraggableCard: React.FC<{
   isPlayable: boolean;
   faded: boolean;
   expanded: boolean;
+  selected: boolean;
+  cardWidth: number;
+  cardHeight: number;
   onPlay: (card: PlayingCard) => void;
-}> = ({ card, isPlayable, faded, expanded, onPlay }) => {
+  onToggleSelected: (cardId: string) => void;
+}> = ({
+  card,
+  isPlayable,
+  faded,
+  expanded,
+  selected,
+  cardWidth,
+  cardHeight,
+  onPlay,
+  onToggleSelected,
+}) => {
   const translateX = useSharedValue(0);
   const translateY = useSharedValue(0);
   const scale = useSharedValue(1);
@@ -70,8 +89,21 @@ const DraggableCard: React.FC<{
 
   const play = (c: PlayingCard) => onPlay(c);
 
-  const gesture = Gesture.Pan()
-    .enabled(isPlayable)
+  useEffect(() => {
+    translateY.value = withSpring(selected ? -14 : 0);
+  }, [selected, translateY]);
+
+  const tapGesture = Gesture.Tap()
+    .maxDistance(10)
+    .onEnd((_event, success) => {
+      if (success) runOnJS(onToggleSelected)(card.id);
+    });
+
+  const panGesture = Gesture.Pan()
+    .minDistance(10)
+    .onStart(() => {
+      runOnJS(hapticGrab)();
+    })
     .onUpdate((e) => {
       translateX.value = e.translationX;
       translateY.value = e.translationY;
@@ -82,17 +114,21 @@ const DraggableCard: React.FC<{
       const draggedUp = e.translationY < -THROW_THRESHOLD;
       const flewUp = e.velocityY < -THROW_VELOCITY;
 
-      if (draggedUp || flewUp) {
+      if (isPlayable && (draggedUp || flewUp)) {
         // Play immediately — no fly-away animation (the card is removed from
         // the hand by the state update and appears on the table via playedCards).
         runOnJS(play)(card);
       } else {
+        if (draggedUp || flewUp) {
+          runOnJS(hapticReject)();
+        }
         // Snap back
         translateX.value = withSpring(0);
-        translateY.value = withSpring(0);
+        translateY.value = withSpring(selected ? -14 : 0);
         scale.value = withSpring(1);
       }
     });
+  const gesture = Gesture.Race(tapGesture, panGesture);
 
   const animStyle = useAnimatedStyle(() => ({
     transform: [
@@ -108,14 +144,16 @@ const DraggableCard: React.FC<{
         style={[
           styles.card,
           expanded && styles.expandedCard,
+          { width: cardWidth, height: cardHeight },
           isPlayable && styles.playable,
           animStyle,
         ]}
       >
         <Image
           source={cardImage}
-          style={[styles.cardImage, expanded && styles.expandedCardImage]}
+          style={[styles.cardImage, { width: cardWidth, height: cardHeight }]}
           contentFit="fill"
+          transition={120}
         />
         {faded ? (
           <View style={styles.fadeOverlay} pointerEvents="none" />
@@ -136,9 +174,18 @@ const Hand: React.FC<HandProps> = ({
 }) => {
   const [jokerCard, setJokerCard] = useState<PlayingCard | null>(null);
   const [hasPlayedReveal, setHasPlayedReveal] = useState(false);
+  const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const isPortrait = windowHeight >= windowWidth;
 
   const sortedCards = useMemo(() => sortHand(hand), [hand]);
   const legalSet = useMemo(() => new Set(legalCardIds), [legalCardIds]);
+
+  useEffect(() => {
+    if (selectedCardId && !sortedCards.some((card) => card.id === selectedCardId)) {
+      setSelectedCardId(null);
+    }
+  }, [selectedCardId, sortedCards]);
 
   const isPlayerTurn =
     !isTrickAnimating &&
@@ -146,6 +193,18 @@ const Hand: React.FC<HandProps> = ({
     gameInfo.currentPlayerId === userId;
   const playedCardsEmpty =
     !gameInfo.playedCards || gameInfo.playedCards.length === 0;
+  const expanded = sortedCards.length < 7;
+  const cardWidth = isPortrait && sortedCards.length > 0
+    ? Math.min(
+        expanded ? EXPANDED_CARD_W : CARD_W,
+        expanded
+          ? (windowWidth - 28 - 4 * (sortedCards.length - 1)) / sortedCards.length
+          : (windowWidth - 16) / sortedCards.length + 10,
+      )
+    : expanded
+      ? EXPANDED_CARD_W
+      : CARD_W;
+  const cardHeight = cardWidth * 1.5;
 
   useEffect(() => {
     if (sortedCards.length > 0 && !hasPlayedReveal) {
@@ -170,9 +229,16 @@ const Hand: React.FC<HandProps> = ({
   };
 
   const handlePlay = (card: PlayingCard) => {
-    if (!isPlayerTurn) return;
-    if (!legalSet.has(card.id)) return;
+    if (!isPlayerTurn) {
+      haptics.reject();
+      return;
+    }
+    if (!legalSet.has(card.id)) {
+      haptics.reject();
+      return;
+    }
     if (card.joker) {
+      haptics.select();
       setJokerCard(card);
       return;
     }
@@ -256,6 +322,7 @@ const Hand: React.FC<HandProps> = ({
         style={[
           styles.handRow,
           sortedCards.length < 7 && styles.expandedHandRow,
+          isPortrait && styles.portraitHandRow,
         ]}
       >
         {sortedCards.map((card) => {
@@ -267,8 +334,17 @@ const Hand: React.FC<HandProps> = ({
               card={card}
               isPlayable={isPlayable}
               faded={faded}
+              expanded={expanded}
+              selected={card.id === selectedCardId}
+              cardWidth={cardWidth}
+              cardHeight={cardHeight}
               onPlay={handlePlay}
-              expanded={sortedCards.length < 7}
+              onToggleSelected={(cardId) => {
+                haptics.select();
+                setSelectedCardId((previous) =>
+                  previous === cardId ? null : cardId,
+                );
+              }}
             />
           );
         })}
@@ -296,6 +372,9 @@ const styles = StyleSheet.create({
   expandedHandRow: {
     gap: 4,
   },
+  portraitHandRow: {
+    paddingHorizontal: 4,
+  },
   card: {
     width: CARD_W,
     height: CARD_H,
@@ -303,11 +382,10 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     borderWidth: 1,
     borderColor: "rgba(0, 0, 0, 0.4)",
+    backgroundColor: "#f4f1e6",
     overflow: "hidden",
   },
   expandedCard: {
-    width: EXPANDED_CARD_W,
-    height: EXPANDED_CARD_H,
     marginHorizontal: 0,
     borderRadius: 6,
     borderWidth: 1,

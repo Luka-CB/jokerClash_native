@@ -33,6 +33,7 @@ interface GameTableProps {
   gameInfo: GameInfo | null;
   rotatedPlayers: RoomUser[];
   currentUserId?: string | null;
+  isPortrait?: boolean;
   dealingCards: Record<string, number>;
   visibleCards?: Record<string, PlayingCard[]>;
   frozenPlayedCards?: PlayedCard[] | null;
@@ -90,26 +91,48 @@ const DealtCard: React.FC<{
         source={getCardBackImage()}
         style={styles.dealCardImg}
         contentFit="contain"
+        transition={120}
       />
     </Animated.View>
   );
 };
 
 // A played card that can slide toward a winner seat when winnerSeatIndex is set.
-// Uses expo-image with transition={0} so cards appear instantly (no default fade).
+// Uses expo-image with transition={0} so a played card snaps onto the table
+// instantly instead of fading in.
 const SlidingPlayedCard: React.FC<{
   pc: PlayedCard;
   seat: number;
   idx: number;
   winnerSeatIndex: number | null;
-}> = ({ pc, seat, idx, winnerSeatIndex }) => {
-  const t = playedTransform[seat] ?? { x: 0, y: 0, rot: "0deg" };
+  isPortrait: boolean;
+}> = ({ pc, seat, idx, winnerSeatIndex, isPortrait }) => {
+  const portraitTransform: Record<
+    number,
+    { x: number; y: number; rot: string }
+  > = {
+    0: { x: 0, y: 12, rot: "-5deg" },
+    1: { x: -18, y: 0, rot: "92deg" },
+    2: { x: 0, y: -12, rot: "5deg" },
+    3: { x: 18, y: 0, rot: "-92deg" },
+  };
+  const t =
+    (isPortrait ? portraitTransform[seat] : playedTransform[seat]) ??
+    { x: 0, y: 0, rot: "0deg" };
   const slideAnim = useRef(new Animated.ValueXY({ x: t.x, y: t.y })).current;
   const slideRot = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     if (winnerSeatIndex !== null) {
-      const target = dealtOffset[winnerSeatIndex] ?? { x: 0, y: 0 };
+      const targetOffsets = isPortrait
+        ? {
+            0: { x: 0, y: 72 },
+            1: { x: -72, y: 0 },
+            2: { x: 0, y: -72 },
+            3: { x: 72, y: 0 },
+          }
+        : dealtOffset;
+      const target = targetOffsets[winnerSeatIndex] ?? { x: 0, y: 0 };
       Animated.parallel([
         Animated.timing(slideAnim, {
           toValue: { x: target.x, y: target.y },
@@ -128,7 +151,7 @@ const SlidingPlayedCard: React.FC<{
       slideRot.setValue(0);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [winnerSeatIndex]);
+  }, [winnerSeatIndex, isPortrait]);
 
   const rotateInterp = slideRot.interpolate({
     inputRange: [0, 1],
@@ -164,6 +187,7 @@ const GameTable: React.FC<GameTableProps> = ({
   gameInfo,
   rotatedPlayers,
   currentUserId,
+  isPortrait = false,
   dealingCards,
   visibleCards = {},
   frozenPlayedCards,
@@ -210,6 +234,15 @@ const GameTable: React.FC<GameTableProps> = ({
   const trumpCard = gameInfo?.trumpCard;
   const isNines = gameInfo?.currentHand === 9;
   const trumpSuit = trumpCard?.suit;
+  const portraitDealtOffset: Record<number, { x: number; y: number }> = {
+    0: { x: 0, y: 82 },
+    1: { x: -78, y: 0 },
+    2: { x: 0, y: -82 },
+    3: { x: 78, y: 0 },
+  };
+  const getDealtOffset = (index: number) =>
+    (isPortrait ? portraitDealtOffset[index] : dealtOffset[index]) ??
+    { x: 0, y: 0 };
 
   const isDealing =
     gameInfo?.status === "dealing" ||
@@ -224,12 +257,14 @@ const GameTable: React.FC<GameTableProps> = ({
           source={getCardBackImage()}
           style={styles.deckCard}
           contentFit="contain"
+          transition={120}
         />
         {trumpCard && !isNines ? (
           <Image
             source={getCardImage(trumpCard)}
             style={styles.trumpCard}
             contentFit="contain"
+            transition={120}
           />
         ) : isNines ? (
           <View style={styles.trumpPlaceholder}>
@@ -253,7 +288,7 @@ const GameTable: React.FC<GameTableProps> = ({
       {rotatedPlayers.map((player, index) => {
         const cards = visibleCards[player.id] || [];
         if (cards.length === 0) return null;
-        const off = dealtOffset[index] || { x: 0, y: 0 };
+        const off = getDealtOffset(index);
         return (
           <View
             key={`reveal-${player.id}`}
@@ -270,6 +305,7 @@ const GameTable: React.FC<GameTableProps> = ({
                 source={getCardImage(card)}
                 style={[styles.revealCard, { left: i * 4, top: i * 2 }]}
                 contentFit="contain"
+                transition={120}
               />
             ))}
           </View>
@@ -281,7 +317,7 @@ const GameTable: React.FC<GameTableProps> = ({
         ? rotatedPlayers.map((player, index) => {
             const count = dealingCards[player.id] || 0;
             if (count <= 0) return null;
-            const off = dealtOffset[index] || { x: 0, y: 0 };
+            const off = getDealtOffset(index);
             return (
               <View
                 key={`deal-${player.id}`}
@@ -315,6 +351,7 @@ const GameTable: React.FC<GameTableProps> = ({
             seat={seat}
             idx={idx}
             winnerSeatIndex={winnerSeatIndex ?? null}
+            isPortrait={isPortrait}
           />
         );
       })}
@@ -347,6 +384,8 @@ const styles = StyleSheet.create({
     width: CARD_W,
     height: CARD_H,
     opacity: 0.9,
+    borderRadius: 6,
+    backgroundColor: "rgba(0, 0, 0, 0.28)",
   },
   trumpCard: {
     position: "absolute",
@@ -354,6 +393,8 @@ const styles = StyleSheet.create({
     top: 6,
     width: CARD_W,
     height: CARD_H,
+    borderRadius: 6,
+    backgroundColor: "rgba(255, 255, 255, 0.12)",
   },
   trumpPlaceholder: {
     position: "absolute",
@@ -382,6 +423,8 @@ const styles = StyleSheet.create({
     position: "absolute",
     width: 46,
     height: 69,
+    borderRadius: 5,
+    backgroundColor: "rgba(0, 0, 0, 0.28)",
   },
   dealCardImg: {
     width: "100%",
@@ -391,11 +434,15 @@ const styles = StyleSheet.create({
     position: "absolute",
     width: 46,
     height: 69,
+    borderRadius: 5,
+    backgroundColor: "rgba(255, 255, 255, 0.12)",
   },
   playedCard: {
     position: "absolute",
     width: CARD_W,
     height: CARD_H,
+    borderRadius: 6,
+    backgroundColor: "rgba(255, 255, 255, 0.1)",
   },
   playedCardImg: {
     width: "100%",
