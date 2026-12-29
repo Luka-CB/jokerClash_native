@@ -9,12 +9,14 @@ import { useEffect, useRef } from "react";
 import { useRoomStore, Room } from "@/store/roomStore";
 import { useAuthStore } from "@/store/authStore";
 import RoomCard from "./RoomCard";
+import EmptyLobby from "../community/EmptyLobby";
 
 interface RoomListProps {
   onCreateRoom: () => void;
+  onSubscribe: () => void;
 }
 
-export default function RoomList({ onCreateRoom }: RoomListProps) {
+export default function RoomList({ onCreateRoom, onSubscribe }: RoomListProps) {
   const rooms = useRoomStore((s) => s.rooms);
   const pendingScrollRoomId = useRoomStore((s) => s.pendingScrollRoomId);
   const clearRoomScroll = useRoomStore((s) => s.clearRoomScroll);
@@ -34,23 +36,7 @@ export default function RoomList({ onCreateRoom }: RoomListProps) {
   }, [pendingScrollRoomId, rooms, clearRoomScroll]);
 
   if (rooms.length === 0) {
-    return (
-      <View className="flex-1 items-center justify-center gap-4">
-        <Text className="text-6xl">🃏</Text>
-        <Text className="text-white text-xl font-bold">No rooms open</Text>
-        <Text className="text-gray-500 text-sm">
-          Be the first to create one!
-        </Text>
-        {user && !user.isGuest && (
-          <TouchableOpacity
-            onPress={onCreateRoom}
-            className="bg-primary-500 rounded-xl px-6 py-3 mt-2"
-          >
-            <Text className="text-gray-950 font-bold">+ Create Room</Text>
-          </TouchableOpacity>
-        )}
-      </View>
-    );
+    return <EmptyLobby onCreateRoom={onCreateRoom} onSubscribe={onSubscribe} />;
   }
 
   return (

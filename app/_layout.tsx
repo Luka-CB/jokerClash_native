@@ -55,6 +55,8 @@ export default function RootLayout() {
           <Stack.Screen name="oauth-callback" />
           <Stack.Screen name="verify-email" />
           <Stack.Screen name="change-password" />
+          <Stack.Screen name="community-verify" />
+          <Stack.Screen name="community-unsubscribe" />
           <Stack.Screen
             name="game/[id]"
             options={{
