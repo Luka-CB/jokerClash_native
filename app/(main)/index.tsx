@@ -28,7 +28,7 @@ export default function LobbyScreen() {
   };
 
   return (
-    <View>
+    <View className="flex-1 bg-gray-950">
       {rooms.length > 0 && <CommunityBanner onSubscribe={openCommunity} />}
 
       <RoomList onCreateRoom={openCreateRoom} onSubscribe={openCommunity} />
